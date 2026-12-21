@@ -179,8 +179,8 @@ func (a *App) shell() {
 }
 
 // navOnHero reports whether the navigation bar sits on a full-bleed hero
-// (home or detail), where it is see-through with light text instead of a
-// panel with a bottom line.
+// (home or detail), where it is see-through with light text instead of dark
+// text on the page background.
 func (a *App) navOnHero() bool {
 	switch a.route.Get() {
 	case routeHome:
@@ -207,7 +207,9 @@ func (a *App) topNav() {
 					From: s.RGBA(11, 12, 15, 0.76), To: s.Transparent, Angle: 180,
 				}))
 			}
-			return s.Of(s.Background(colBg), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine))
+			// Leave the bar transparent so the page's own backdrop (aurora
+			// glow and gradient) runs straight through it with no seam.
+			return s.Of(s.Background(s.Transparent))
 		}),
 	)).Children(func() {
 		ui.Show(func() bool {
