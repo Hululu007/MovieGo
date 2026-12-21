@@ -1,0 +1,14 @@
+{
+  "name": "MovieGo",
+  "slug": "moviego",
+  "identifier": "com.moviego.desktop",
+  "version": "1.0.0",
+  "copyright": "© 2026 MovieGo",
+  "publisher": "MovieGo",
+  "out": "build",
+  "linux": {
+    "webview": false,
+    "comment": "TVBox-compatible desktop video client",
+    "categories": ["AudioVideo", "Player"]
+  }
+}
