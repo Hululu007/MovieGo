@@ -23,3 +23,11 @@ require (
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 )
+
+// Local copies patched for this project:
+//   third_party/mygo/ui/netimage: image downloads run 30 workers.
+//   third_party/mygo-player/network_range.go: parallel range reads use 20 workers.
+replace (
+	github.com/arixbit/mygo-player => ./third_party/mygo-player
+	github.com/egoist/mygo => ./third_party/mygo
+)

@@ -158,6 +158,9 @@ func installPosterClient() {
 			clone.TLSHandshakeTimeout = posterTLSHandshakeTimeout
 			clone.ResponseHeaderTimeout = posterHeaderTimeout
 			clone.ExpectContinueTimeout = time.Second
+			// Keep enough idle connections for the image loader's 30 workers.
+			clone.MaxIdleConns = 60
+			clone.MaxIdleConnsPerHost = 30
 			base = clone
 		}
 		netimage.SetClient(&http.Client{

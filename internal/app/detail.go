@@ -66,10 +66,12 @@ func (a *App) detailBody(d *detailState) {
 	ui.ScrollView().TrackScroll(a.detailScroll).Style(s.Of(s.Grow(1), s.MinWidth(0), s.MinHeight(0))).Scrollbars(false).Children(func() {
 		ui.Column().Style(s.Of(s.MinWidth(0))).Children(func() {
 			a.detailHero(d)
+			// The tab bar spans the full width so its stuck background meets
+			// the window edges; the sections below keep the rail gutter.
+			a.detailTabBar()
 			ui.Column().Style(s.Of(
 				s.Padding(0, railGutter, 48, railGutter), s.MinWidth(0),
 			)).Children(func() {
-				a.detailTabBar()
 				a.detailSection(0, func() { a.episodesTab(d) })
 				a.detailSection(1, func() { a.castTab(d) })
 				a.detailSection(2, func() { a.commentsTab() })
@@ -385,11 +387,28 @@ func episodeTitle(name string, number int) string {
 
 // --- tabs -------------------------------------------------------------------
 
+// detailTabStuck reports whether the tab bar has reached the nav bar and is
+// covering the scrolling sections. Only then does it need a solid surface;
+// while it sits under the hero it stays transparent so the page backdrop runs
+// through without a seam.
+func (a *App) detailTabStuck() bool {
+	if a.detailScroll == nil {
+		return false
+	}
+	return a.detailScroll.Y() >= detailHeroHeight-navHeight
+}
+
 func (a *App) detailTabBar() {
 	ui.Row().Style(s.Of(
 		s.Position(s.Sticky), s.Top(navHeight), s.ZIndex(4),
-		s.Background(colBg), s.Gap(6), s.Align(s.Center), s.Height(detailTabHeight),
-		s.PaddingX(6), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine),
+		s.Gap(6), s.Align(s.Center), s.Height(detailTabHeight),
+		s.PaddingX(railGutter),
+		s.Dynamic(func() s.Attr {
+			if a.detailTabStuck() {
+				return s.Of(s.Background(colBg), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine))
+			}
+			return s.Of(s.Background(s.Transparent), s.BorderWidth(0))
+		}),
 	)).Children(func() {
 		ui.Dynamic(func() {
 			current := a.detailActiveSection()

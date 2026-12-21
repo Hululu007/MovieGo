@@ -11,6 +11,54 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+// The player opens as a small rounded card at the point it was clicked
+// and grows to fill the window, and shrinks back there when it closes.
+const (
+	playerEnterScale  = 0.22
+	playerEnterRadius = 28
+	playerExitScale   = 0.16
+	playerExitRadius  = 30
+)
+
+var playerMotion = &ui.Transition{
+	Animation: ui.Animation{Duration: 380 * time.Millisecond, Ease: ui.EaseOut},
+	Colors:    true,
+	Opacity:   true,
+	Radius:    true,
+	Pose:      true,
+	// Closing shrinks the player back toward where it was opened, slowly
+	// enough to read: a gentle start that gathers speed, like a sheet
+	// folding back into the corner it came from.
+	ExitDuration: 300 * time.Millisecond,
+	ExitEase:     ui.CubicBezier(0.4, 0, 0.2, 1),
+}
+
+// capturePlayerOrigin remembers where in the window the player was opened
+// from, as fractions of the window, so it can grow out of that point.
+func (a *App) capturePlayerOrigin() {
+	a.playerOriginX, a.playerOriginY = 0.5, 0.5
+	if !a.pointerSeen || a.win == nil {
+		return
+	}
+	b := a.win.Bounds()
+	w, h := float32(b.Width), float32(b.Height)
+	if w <= 0 || h <= 0 {
+		return
+	}
+	a.playerOriginX = clampOrigin(a.pointerX / w)
+	a.playerOriginY = clampOrigin(a.pointerY / h)
+}
+
+func clampOrigin(v float32) float32 {
+	if v < 0.04 {
+		return 0.04
+	}
+	if v > 0.96 {
+		return 0.96
+	}
+	return v
+}
+
 func (a *App) playerView() {
 	ui.OnCleanup(func() {
 		a.saveProgress()
@@ -20,6 +68,7 @@ func (a *App) playerView() {
 		a.player.Set(nil)
 		a.pStatus.Set(playerStatus{})
 		a.playerDur.Set(0)
+		a.speedBaseBytes, a.speedBaseAt = 0, time.Time{}
 		a.resetPlayerTracks()
 		if a.pipMode.Peek() {
 			a.exitPip()
@@ -29,6 +78,7 @@ func (a *App) playerView() {
 		}
 		a.introOpen.Set(false)
 		a.introEnd.Set(0)
+		a.aspect.Set("auto")
 		a.chromeHideTok++
 		a.chromeVisible.Set(true)
 		a.persistPlaybackPrefs()
@@ -40,7 +90,11 @@ func (a *App) playerView() {
 	a.startStatsTicker()
 	ui.Box().Style(s.Of(
 		fillBoth, s.Position(s.Absolute), s.Top(0), s.Left(0), s.ZIndex(10),
-		s.Background(inkBlack),
+		s.Background(inkBlack), s.Overflow(s.Clip),
+		s.Origin(a.playerOriginX, a.playerOriginY),
+		ui.Animate(playerMotion),
+		s.Enter(s.Opacity(0), s.Scale(playerEnterScale), s.Radius(playerEnterRadius)),
+		s.Exit(s.Opacity(0), s.Scale(playerExitScale), s.Radius(playerExitRadius)),
 	)).OnPointerMove(func(x, y float32) { a.onPlayerPointerMove() }).Children(func() {
 		ui.Show(func() bool { return a.player.Get() != nil }, func() {
 			if p := a.player.Peek(); p != nil {
@@ -98,11 +152,24 @@ func (a *App) startStatsTicker() {
 			speed := int64(0)
 			if stats, err := p.Stats(); err == nil {
 				speed = stats.CacheSpeed
-			}
-			if speed == 0 {
-				if snap := p.Snapshot(); snap.DownloadSpeed > 0 {
-					speed = snap.DownloadSpeed
+				// mpv reports no cache-speed until its demuxer settles;
+				// fall back to how fast the forward cache grows so the
+				// loading speed shows from the first bytes.
+				now := time.Now()
+				if !a.speedBaseAt.IsZero() {
+					if dt := now.Sub(a.speedBaseAt).Seconds(); dt >= 0.3 && stats.CacheBytes > a.speedBaseBytes {
+						if rate := int64(float64(stats.CacheBytes-a.speedBaseBytes) / dt); rate > speed {
+							speed = rate
+						}
+					}
 				}
+				a.speedBaseBytes, a.speedBaseAt = stats.CacheBytes, now
+			}
+			// The upstream meter counts what the source really delivers,
+			// including accelerated read-ahead, so it wins over the cache
+			// read rate when present.
+			if snap := p.Snapshot(); snap.DownloadSpeed > 0 {
+				speed = snap.DownloadSpeed
 			}
 			if speed != st.Speed && !st.Paused && !st.EOF && st.ErrMsg == "" {
 				st.Speed = speed
@@ -293,9 +360,7 @@ func (a *App) playerChrome() {
 		ui.Show(func() bool { return a.playerLoading.Get() && a.playerErr.Get() == "" }, func() {
 			ui.Column().Style(playerCenterOverlay).Children(func() {
 				ui.Row().Style(s.Of(
-					s.Padding(14, 22), s.Gap(12), s.Align(s.Center), s.Radius(999),
-					s.Background(s.RGBA(18, 20, 28, 0.78)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
-					s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: s.RGBA(0, 0, 0, 0.45)}),
+					s.Padding(14, 22), s.Gap(12), s.Align(s.Center),
 					ui.Animate(softMotion),
 					s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.96)),
 				)).Children(func() {
@@ -367,19 +432,23 @@ func (a *App) playerChrome() {
 		}, func() {
 			ui.Column().Style(playerCenterOverlay).Children(func() {
 				ui.Row().Style(s.Of(
-					s.Padding(12, 20), s.Gap(10), s.Align(s.Center), s.Radius(999),
-					s.Background(s.RGBA(18, 20, 28, 0.78)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
-					s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: s.RGBA(0, 0, 0, 0.45)}),
+					s.Padding(12, 20), s.Gap(10), s.Align(s.Center),
 					ui.Animate(softMotion),
 					s.Enter(s.Opacity(0), s.Y(8)),
 				)).Children(func() {
 					ui.Spinner().Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
 					ui.Text(func() string {
 						st := a.pStatus.Get()
-						parts := []string{T("缓冲中…")}
-						if st.Speed > 0 {
-							parts = append(parts, formatBytes(st.Speed)+"/s")
+						// Before mpv reads its first byte (connecting, resolving
+						// redirects) there is no throughput to report yet; say so
+						// instead of showing a misleading 0 B/s.
+						if st.Speed <= 0 {
+							if st.State == mpv.StateLoading {
+								return T("正在连接…")
+							}
+							return T("缓冲中…")
 						}
+						parts := []string{T("缓冲中…"), formatBytes(st.Speed) + "/s"}
 						if st.CacheDuration > 0 {
 							parts = append(parts, fmt.Sprintf(T("已缓冲 %.0f 秒"), st.CacheDuration))
 						}
@@ -768,6 +837,48 @@ func (a *App) subPanel(p *mpv.Player) {
 	})
 }
 
+// playerAspects are the picture shapes offered by the aspect button. "auto"
+// keeps the video's own ratio, "fill" crops the edges to fill the window,
+// and every other key is passed to mpv as a fixed display ratio.
+var playerAspects = []struct {
+	key   string
+	label string
+}{
+	{"auto", "自动"},
+	{"16:9", "16:9"},
+	{"4:3", "4:3"},
+	{"21:9", "21:9"},
+	{"1:1", "1:1"},
+	{"fill", "铺满"},
+}
+
+func playerAspectLabel(key string) string {
+	for _, opt := range playerAspects {
+		if opt.key == key {
+			return T(opt.label)
+		}
+	}
+	return T("自动")
+}
+
+// applyPlayerAspect applies the selected picture shape to the player.
+func applyPlayerAspect(p *mpv.Player, key string) {
+	if p == nil {
+		return
+	}
+	switch key {
+	case "fill":
+		_ = p.SetPropertyString("video-aspect-override", "-1")
+		_ = p.SetPanscan(1)
+	case "", "auto":
+		_ = p.SetPanscan(0)
+		_ = p.SetPropertyString("video-aspect-override", "-1")
+	default:
+		_ = p.SetPanscan(0)
+		_ = p.SetPropertyString("video-aspect-override", key)
+	}
+}
+
 func (a *App) playerControls(p *mpv.Player) {
 	seekPos := ui.NewSignal(-1.0)
 	drag := &seekDragState{}
@@ -790,7 +901,7 @@ func (a *App) playerControls(p *mpv.Player) {
 					if end := a.introEnd.Get(); end > 0 {
 						return fmt.Sprintf(T("片头结束于 %s"), formatClock(end))
 					}
-					return T("当前剧集未设置片头")
+					return T("未设置片头")
 				}).Style(s.Of(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.9)), s.NoWrap(true)))
 				playerPanelButton(T("设为当前进度"), a.setIntroToCurrent)
 				ui.Show(func() bool { return a.introEnd.Get() > 0 }, func() {
@@ -897,6 +1008,10 @@ func (a *App) playerControls(p *mpv.Player) {
 			ui.Button(func() string {
 				return strconv.FormatFloat(a.rate.Get(), 'f', -1, 64) + "x"
 			}).Label(T("播放速度")).Style(playerToggleButtonStyle(func() bool { return false })).OnClick(a.cycleRate)
+
+			ui.Button(func() string {
+				return playerAspectLabel(a.aspect.Get())
+			}).Label(T("画面比例")).Style(playerToggleButtonStyle(func() bool { return false })).OnClick(a.cycleAspect)
 
 			roundIconButton(icPip, T("画中画"), a.togglePip)
 			roundIconButton(func() *ui.SVG {

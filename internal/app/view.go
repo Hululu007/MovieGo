@@ -115,7 +115,11 @@ func (a *App) View() {
 		}
 		ui.DynamicOn(a.language.Get, func(pref string) {
 			setUILanguage(resolveUILanguage(pref, sysLocale))
-			ui.Box().Style(s.Of(fillBoth, s.Background(colBg), s.Position(s.Relative))).Children(func() {
+			ui.Box().Style(s.Of(fillBoth, s.Background(colBg), s.Position(s.Relative))).OnPointerMove(func(x, y float32) {
+				// Tracked for the player's opening animation, which grows
+				// out of the point it was opened from.
+				a.pointerX, a.pointerY, a.pointerSeen = x, y, true
+			}).Children(func() {
 				a.shell()
 				ui.Show(a.playerOpen, func() {
 					a.playerView()
@@ -196,6 +200,24 @@ func (a *App) navOnHero() bool {
 	return false
 }
 
+// navSolid reports whether the navigation bar needs a solid surface: the
+// page scrolls its own content under the bar. A detail page still loading
+// or failed has no hero yet, so the bar stays transparent over the page
+// backdrop, as it does on the other pages.
+func (a *App) navSolid() bool {
+	switch a.route.Get() {
+	case routeHome:
+		return !a.navOnHero()
+	case routeDetail:
+		d := a.detail.Get()
+		if d == nil || d.Detail == nil || d.Loading || d.Waiting {
+			return false
+		}
+		return !a.navOnHero()
+	}
+	return false
+}
+
 func (a *App) topNav() {
 	ui.Row().DragWindow().Style(s.Of(
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(navHeight),
@@ -209,9 +231,9 @@ func (a *App) topNav() {
 			}
 			// Home and detail scroll content under the bar, so once the hero
 			// has scrolled away give it a solid background to keep the tabs
-			// readable. Other pages start below the bar, so leaving it
-			// transparent lets the page backdrop run through without a seam.
-			if route := a.route.Get(); route == routeHome || route == routeDetail {
+			// readable. Other pages (and a detail page still loading) leave it
+			// transparent so the page backdrop runs through without a seam.
+			if a.navSolid() {
 				return s.Of(s.Background(colBg), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine))
 			}
 			return s.Of(s.Background(s.Transparent))
@@ -284,6 +306,25 @@ func (a *App) navTabs() {
 	})
 }
 
+// navHoverLayer is the plain highlight behind a nav item, the same rounded
+// rect the window buttons light up with: it appears as soon as the pointer
+// enters, with no transition. It is pinned over the item, so the item itself
+// needs Position(Relative) and Group().
+func (a *App) navHoverLayer(radius float32) style.Attr {
+	return s.Of(
+		s.Position(s.Absolute), s.Left(0), s.Right(0), s.Top(0), s.Bottom(0),
+		s.Radius(radius),
+		s.Opacity(0),
+		s.GroupHover(s.Opacity(1)),
+		s.Background(func() style.Color {
+			if a.navOnHero() {
+				return ovFillHover
+			}
+			return colRaise
+		}),
+	)
+}
+
 func (a *App) navTab(label, target string) {
 	active := func() bool {
 		route := a.route.Get()
@@ -293,13 +334,13 @@ func (a *App) navTab(label, target string) {
 		return route == target
 	}
 	ui.Column().Style(s.Of(
+		s.Position(s.Relative),
 		s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center), s.PaddingBottom(10), s.Gap(7),
 		s.PaddingX(12), s.Cursor(s.CursorPointer),
-		ui.Animate(softMotion),
-	)).OnClick(func() { a.navigate(target) }).Children(func() {
+	)).Group().OnClick(func() { a.navigate(target) }).Children(func() {
+		ui.Box().Style(s.Of(a.navHoverLayer(8), s.Top(9), s.Bottom(6), s.Left(2), s.Right(2)))
 		ui.Text(label).Style(s.Of(
 			s.FontSize(14), s.NoWrap(true),
-			ui.Animate(softMotion),
 			s.FontWeight(func() style.Weight {
 				if active() {
 					return style.Semibold
@@ -317,9 +358,9 @@ func (a *App) navTab(label, target string) {
 			}),
 			s.Dynamic(func() s.Attr {
 				if a.navOnHero() {
-					return s.Of(s.Hover(s.TextColor(ovForeground)))
+					return s.Of(s.GroupHover(s.TextColor(ovForeground)))
 				}
-				return s.Of(s.Hover(s.TextColor(colText)))
+				return s.Of(s.GroupHover(s.TextColor(colText)))
 			}),
 		))
 		ui.Box().Style(s.Of(
@@ -491,19 +532,12 @@ func (a *App) navWinIcon(icon *ui.SVG) {
 
 func (a *App) navIconButton[V ui.SVGValue](icon V, label string, onClick func()) {
 	ui.Button("").Label(label).Style(s.Of(
-		s.Width(36), s.Height(36), s.Padding(0), s.Radius(999), s.BorderWidth(0),
+		s.Width(36), s.Height(36), s.Padding(0), s.Radius(8), s.BorderWidth(0),
 		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-		ui.Animate(softMotion),
-		s.Dynamic(func() s.Attr {
-			if a.navOnHero() {
-				return s.Of(s.Background(ovFill), s.Hover(s.Background(ovFillHover), s.Scale(1.06)))
-			}
-			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(colCard), s.Scale(1.06)))
-		}),
-	)).OnClick(onClick).Children(func() {
+		a.navWinButtonStyle(),
+	)).Group().OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.Of(
 			s.Width(18), s.Height(18),
-			ui.Animate(softMotion),
 			s.TextColor(func() style.Color {
 				if a.navOnHero() {
 					return ovForeground
@@ -512,9 +546,9 @@ func (a *App) navIconButton[V ui.SVGValue](icon V, label string, onClick func())
 			}),
 			s.Dynamic(func() s.Attr {
 				if a.navOnHero() {
-					return s.Of(s.Hover(s.TextColor(ovForeground)))
+					return s.Of(s.GroupHover(s.TextColor(ovForeground)))
 				}
-				return s.Of(s.Hover(s.TextColor(colText)))
+				return s.Of(s.GroupHover(s.TextColor(colText)))
 			}),
 		))
 	})

@@ -410,6 +410,7 @@ func (a *App) playLive(ch moviego.LiveChannel) {
 	}
 	a.playerInfo.Set(sess)
 	if !a.playerOpen.Peek() {
+		a.capturePlayerOrigin()
 		a.playerOpen.Set(true)
 	}
 	a.startPlayLoad(sess)

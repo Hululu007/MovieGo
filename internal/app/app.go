@@ -202,24 +202,36 @@ type App struct {
 	subTrackID    *ui.Signal[int64]
 	audioOpen     *ui.Signal[bool]
 	subOpen       *ui.Signal[bool]
+	aspect        *ui.Signal[string]
 	playGen       atomic.Int64
-	relayMu       sync.Mutex
-	relay         *mediaRelay
-	volume        *ui.Signal[float64]
-	muted         *ui.Signal[bool]
-	rate          *ui.Signal[float64]
-	fullscreen    *ui.Signal[bool]
-	chromeVisible *ui.Signal[bool]
-	chromeHideTok int
-	chromeMoveAt  time.Time
-	autoNext      *ui.Signal[bool]
-	closeToTray   *ui.Signal[bool]
-	pipMode       *ui.Signal[bool]
-	pipSaved      pipWindowState
-	introEnd      *ui.Signal[float64]
-	introOpen     *ui.Signal[bool]
-	introSkipped  bool
-	introEligible bool
+	// Baseline for measuring the loading speed from the forward cache.
+	speedBaseBytes int64
+	speedBaseAt    time.Time
+	relayMu        sync.Mutex
+	relay          *mediaRelay
+	volume         *ui.Signal[float64]
+	muted          *ui.Signal[bool]
+	rate           *ui.Signal[float64]
+	fullscreen     *ui.Signal[bool]
+	chromeVisible  *ui.Signal[bool]
+	chromeHideTok  int
+	chromeMoveAt   time.Time
+	autoNext       *ui.Signal[bool]
+	closeToTray    *ui.Signal[bool]
+	pipMode        *ui.Signal[bool]
+	pipSaved       pipWindowState
+	introEnd       *ui.Signal[float64]
+	introOpen      *ui.Signal[bool]
+	introSkipped   bool
+	introEligible  bool
+
+	// Pointer position in window DIPs, tracked so the player can grow out
+	// of the point it was opened from. Plain fields: nothing renders from
+	// them until the player opens.
+	pointerX, pointerY float32
+	pointerSeen        bool
+	playerOriginX      float32
+	playerOriginY      float32
 
 	showSettings   *ui.Signal[bool]
 	settingsTab    *ui.Signal[int]
@@ -371,6 +383,7 @@ func New(resDir string, st *store.Store) (*App, error) {
 		subTrackID:    ui.NewSignal(int64(0)),
 		audioOpen:     ui.NewSignal(false),
 		subOpen:       ui.NewSignal(false),
+		aspect:        ui.NewSignal("auto"),
 		volume:        ui.NewSignal(clamp01(settings.Volume)),
 		muted:         ui.NewSignal(settings.Muted),
 		rate:          ui.NewSignal(1.0),
@@ -1781,7 +1794,7 @@ func (a *App) runSearchMode(rawQuery string, forceAll bool) {
 	a.searchTotal.Set(len(targets))
 	a.searchSummary.Set(T("聚合搜索 · 正在搜索…"))
 	c := a.ctx
-	sem := make(chan struct{}, 20)
+	sem := make(chan struct{}, 30)
 	done := 0
 	found := 0
 	total := len(targets)
@@ -1895,6 +1908,7 @@ func (a *App) playEpisode(d *detailState, srcIdx, epIdx int, resume bool) {
 	a.detailSource.Set(srcIdx)
 	a.detailPlayEp.Set(epIdx)
 	if !a.playerOpen.Peek() {
+		a.capturePlayerOrigin()
 		a.playerOpen.Set(true)
 		a.chromeVisible.Set(true)
 	}
@@ -2010,6 +2024,22 @@ func (a *App) toggleSubPanel() {
 	a.showPlayerChrome()
 }
 
+// cycleAspect steps to the next picture shape and applies it right away,
+// like the playback speed button.
+func (a *App) cycleAspect() {
+	cur := a.aspect.Peek()
+	next := playerAspects[0].key
+	for i, opt := range playerAspects {
+		if opt.key == cur {
+			next = playerAspects[(i+1)%len(playerAspects)].key
+			break
+		}
+	}
+	a.aspect.Set(next)
+	applyPlayerAspect(a.player.Peek(), next)
+	a.showPlayerChrome()
+}
+
 // playerPlaying reports whether the play/pause button should show the pause icon.
 func playerPlaying(st playerStatus) bool {
 	if st.Paused {
@@ -2066,6 +2096,33 @@ func (a *App) startPlayLoad(sess *playSession) {
 		attemptNo = 2
 	}
 	c := a.ctx
+	// Create the player while the spider resolves the play address, so mpv's
+	// initialization overlaps the network wait instead of delaying playback.
+	p, oerr := mpv.New(mpv.Options{
+		OnStateChange: func() {
+			c.Post(func() { a.onPlayerNotify(gen) })
+		},
+		OnEndFile: func(ferr error) {
+			c.Post(func() {
+				if a.playGen.Load() != gen {
+					return
+				}
+				if ferr != nil {
+					if a.handlePlaybackError(gen, sess, a.pStatus.Peek().Position, ferr.Error()) {
+						return
+					}
+					a.playerErr.Set(T("播放出错：") + ferr.Error())
+					return
+				}
+				a.onEpisodeEnded()
+			})
+		},
+	})
+	if oerr != nil {
+		a.playerLoading.Set(false)
+		a.playerErr.Set(T("播放器初始化失败：") + oerr.Error())
+		return
+	}
 	go func() {
 		var resolved *moviego.ResolvedPlay
 		if sess.IsLive {
@@ -2086,6 +2143,7 @@ func (a *App) startPlayLoad(sess *playSession) {
 			}
 			if err != nil {
 				c.Post(func() {
+					_ = p.Close()
 					if a.playGen.Load() != gen {
 						return
 					}
@@ -2109,38 +2167,21 @@ func (a *App) startPlayLoad(sess *playSession) {
 		resume := sess.Resume
 		c.Post(func() {
 			if a.playGen.Load() != gen {
-				return
-			}
-			p, oerr := mpv.New(mpv.Options{
-				OnStateChange: func() {
-					c.Post(func() { a.onPlayerNotify(gen) })
-				},
-				OnEndFile: func(ferr error) {
-					c.Post(func() {
-						if a.playGen.Load() != gen {
-							return
-						}
-						if ferr != nil {
-							if a.handlePlaybackError(gen, sess, a.pStatus.Peek().Position, ferr.Error()) {
-								return
-							}
-							a.playerErr.Set(T("播放出错：") + ferr.Error())
-							return
-						}
-						a.onEpisodeEnded()
-					})
-				},
-			})
-			if oerr != nil {
-				a.playerLoading.Set(false)
-				a.playerErr.Set(T("播放器初始化失败：") + oerr.Error())
+				_ = p.Close()
 				return
 			}
 			_ = p.SetVolume(clamp01(a.volume.Peek()) * 100)
 			_ = p.SetMuted(a.muted.Peek())
 			_ = p.SetSpeed(a.rate.Peek())
+			openOpts := libmpvOpenOptions(headers, resume)
+			// Bounded parallel range reads and HLS VOD prefetch speed up
+			// sources that throttle one connection. Live streams and URLs
+			// already served by a local proxy keep the direct path.
+			if !sess.IsLive && canAccelerateMedia(playURL) {
+				openOpts.NetworkAcceleration = true
+			}
 			playURL = a.relayMediaURL(playURL)
-			if oerr := p.Open(playURL, libmpvOpenOptions(headers, resume)); oerr != nil {
+			if oerr := p.Open(playURL, openOpts); oerr != nil {
 				_ = p.Close()
 				a.playerLoading.Set(false)
 				if a.failoverLine(sess, sess.Resume, T("无法播放")) {
@@ -2158,6 +2199,7 @@ func (a *App) startPlayLoad(sess *playSession) {
 				}
 			}
 			applyVolumeNormalization(p, a.volumeNorm.Peek())
+			applyPlayerAspect(p, a.aspect.Peek())
 			a.playerLoading.Set(false)
 			a.player.Set(p)
 			a.onPlayerNotify(gen)
@@ -2166,6 +2208,24 @@ func (a *App) startPlayLoad(sess *playSession) {
 			a.refreshBridgeStatus()
 		})
 	}()
+}
+
+// canAccelerateMedia reports whether the player's network acceleration
+// (bounded parallel range reads and HLS VOD prefetch) applies to a source:
+// direct HTTP(S) VOD only, never live streams or local proxies.
+func canAccelerateMedia(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u == nil {
+		return false
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return false
+	}
+	switch strings.ToLower(u.Hostname()) {
+	case "", "127.0.0.1", "localhost", "::1":
+		return false
+	}
+	return true
 }
 
 // libmpvOpenOptions converts play request headers and resume seconds into
@@ -2482,30 +2542,51 @@ func (a *App) exitPip() {
 	}
 }
 
-// openingKeyFor identifies one episode's opening skip setting.
+// openingKeyFor identifies the opening skip setting of a title. It is shared
+// by every episode and source line of the title: the opening is the same
+// across episodes, so an intro marked on one episode also skips on the next.
 func openingKeyFor(sess *playSession) string {
-	if sess == nil || sess.IsLive || sess.SourceIdx < 0 || sess.SourceIdx >= len(sess.Sources) {
+	if sess == nil || sess.IsLive || len(sess.Sources) == 0 {
+		return ""
+	}
+	if sess.SourceIdx < 0 || sess.SourceIdx >= len(sess.Sources) {
 		return ""
 	}
 	src := sess.Sources[sess.SourceIdx]
 	if sess.EpIdx < 0 || sess.EpIdx >= len(src.Episodes) {
 		return ""
 	}
-	name := src.Episodes[sess.EpIdx].Name
-	if name == "" {
-		name = fmt.Sprintf("#%d", sess.EpIdx)
+	return sess.Site.Key + "\x00" + sess.Vod.ID
+}
+
+// introEndFor returns the opening skip end saved for sess, falling back to
+// entries written by older builds, which keyed the setting per episode.
+func (a *App) introEndFor(sess *playSession) float64 {
+	key := openingKeyFor(sess)
+	if key == "" {
+		return 0
 	}
-	return sess.Site.Key + "\x00" + sess.Vod.ID + "\x00" + src.Flag + "\x00" + name
+	skips := a.store.Settings().OpeningSkips
+	if len(skips) == 0 {
+		return 0
+	}
+	if end, ok := skips[key]; ok {
+		return end
+	}
+	prefix := key + "\x00"
+	for k, v := range skips {
+		if strings.HasPrefix(k, prefix) {
+			return v
+		}
+	}
+	return 0
 }
 
 // prepareIntro loads the opening skip end for a newly started episode.
 func (a *App) prepareIntro(sess *playSession) {
 	a.introOpen.Set(false)
 	a.introSkipped = false
-	end := 0.0
-	if key := openingKeyFor(sess); key != "" {
-		end = a.store.Settings().OpeningSkips[key]
-	}
+	end := a.introEndFor(sess)
 	if end < 0 || end > 6*3600 {
 		end = 0
 	}
@@ -2564,9 +2645,16 @@ func (a *App) clearIntro() {
 	if key == "" {
 		return
 	}
+	prefix := key + "\x00"
 	_ = a.store.UpdateSettings(func(st *store.Settings) {
-		if st.OpeningSkips != nil {
-			delete(st.OpeningSkips, key)
+		if st.OpeningSkips == nil {
+			return
+		}
+		delete(st.OpeningSkips, key)
+		for k := range st.OpeningSkips {
+			if strings.HasPrefix(k, prefix) {
+				delete(st.OpeningSkips, k)
+			}
 		}
 	})
 	a.introEnd.Set(0)
