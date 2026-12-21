@@ -1727,7 +1727,7 @@ func (a *App) runSearchMode(rawQuery string, forceAll bool) {
 	a.searchTotal.Set(len(targets))
 	a.searchSummary.Set(T("聚合搜索 · 正在搜索…"))
 	c := a.ctx
-	sem := make(chan struct{}, 6)
+	sem := make(chan struct{}, 20)
 	done := 0
 	found := 0
 	total := len(targets)
