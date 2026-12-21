@@ -1,0 +1,169 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/egoist/mygo"
+)
+
+const fallbackAppVersion = "1.0.0"
+
+func currentAppVersion() string {
+	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
+		return v
+	}
+	return fallbackAppVersion
+}
+
+func updateStatusText(state, detail, progress string) string {
+	switch state {
+	case "checking":
+		return T("正在检查更新…")
+	case "latest":
+		return T("已是最新版本")
+	case "available":
+		return fmt.Sprintf(T("发现新版本 %s"), detail)
+	case "disabled":
+		return T("当前版本未启用在线更新功能")
+	case "downloading":
+		if progress != "" {
+			return fmt.Sprintf(T("正在下载新版本 %s…（%s）"), detail, progress)
+		}
+		return fmt.Sprintf(T("正在下载新版本 %s…"), detail)
+	case "installing":
+		return fmt.Sprintf(T("正在安装新版本 %s…"), detail)
+	case "done":
+		return T("新版本已安装，即将重启应用")
+	case "error":
+		return fmt.Sprintf(T("检查更新失败：%s"), detail)
+	case "installError":
+		return fmt.Sprintf(T("安装更新失败：%s"), detail)
+	}
+	return ""
+}
+
+// checkForUpdates asks the built-in update feed whether a newer version is
+// available. With auto set, an available update is downloaded and installed
+// at once when automatic updates are enabled.
+func (a *App) checkForUpdates(auto bool) {
+	if a.updateBusy.Peek() {
+		return
+	}
+	if auto && !a.autoUpdate.Peek() {
+		return
+	}
+	c := a.ctx
+	a.updateBusy.Set(true)
+	a.updateState.Set("checking")
+	a.updateDetail.Set("")
+	a.updateProgress.Set("")
+	a.updateAvail.Set("")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		up, err := mygo.Updater.Check(ctx)
+		if c == nil {
+			return
+		}
+		c.Post(func() {
+			if err != nil {
+				a.updateBusy.Set(false)
+				if errors.Is(err, mygo.ErrUpdatesDisabled) {
+					a.updateState.Set("disabled")
+					a.updateDetail.Set("")
+					return
+				}
+				a.updateState.Set("error")
+				a.updateDetail.Set(friendlyError(err))
+				return
+			}
+			if up == nil {
+				a.updateBusy.Set(false)
+				a.updateState.Set("latest")
+				a.updateDetail.Set("")
+				return
+			}
+			a.pendingUpdate = up
+			a.updateAvail.Set(up.Version)
+			a.updateDetail.Set(up.Version)
+			a.updateState.Set("available")
+			if a.autoUpdate.Peek() {
+				a.installUpdate(up)
+				return
+			}
+			a.updateBusy.Set(false)
+		})
+	}()
+}
+
+func (a *App) installPendingUpdate() {
+	if a.pendingUpdate == nil {
+		return
+	}
+	a.installUpdate(a.pendingUpdate)
+}
+
+func (a *App) installUpdate(up *mygo.Update) {
+	if up == nil || a.updateBusy.Peek() && a.updateState.Peek() != "available" {
+		return
+	}
+	c := a.ctx
+	a.updateBusy.Set(true)
+	a.updateState.Set("downloading")
+	a.updateDetail.Set(up.Version)
+	a.updateProgress.Set("")
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
+		defer cancel()
+		err := up.Install(ctx, func(downloaded, total int64) {
+			if c == nil {
+				return
+			}
+			msg := formatBytes(downloaded)
+			if total > 0 {
+				msg = formatBytes(downloaded) + " / " + formatBytes(total)
+			}
+			c.Post(func() {
+				a.updateProgress.Set(msg)
+				if a.updateState.Peek() == "downloading" {
+					a.updateState.Set("downloading")
+				}
+			})
+		})
+		if c == nil {
+			return
+		}
+		c.Post(func() {
+			a.updateProgress.Set("")
+			a.updateBusy.Set(false)
+			if err != nil {
+				a.updateState.Set("installError")
+				a.updateDetail.Set(friendlyError(err))
+				return
+			}
+			a.pendingUpdate = nil
+			a.updateState.Set("done")
+			a.toast(T("新版本已安装，即将重启应用"))
+			mygo.App.Relaunch()
+		})
+	}()
+}
+
+func (a *App) maybeAutoCheckUpdate() {
+	if a.autoUpdate.Peek() && mygo.Updater.Enabled() && !a.updateBusy.Peek() {
+		if c := a.ctx; c != nil {
+			c.Post(func() { a.checkForUpdates(true) })
+		}
+	}
+}
+
+func (a *App) startMaintenance() {
+	a.enforceCacheLimit()
+	a.refreshCacheSize()
+	a.runCacheJanitor()
+	a.maybeAutoCheckUpdate()
+}
