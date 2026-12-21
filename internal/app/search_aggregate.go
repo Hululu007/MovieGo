@@ -9,7 +9,7 @@ import (
 // searchAggregator collects every site's search results as separate entries:
 // the same title from two sites stays two cards, so no source picker is needed.
 type searchAggregator struct {
-	items []moviego.VodItem
+	items []card
 	seen  map[string]bool
 }
 
@@ -44,19 +44,18 @@ func (a *searchAggregator) AddSite(site moviego.Site, items []moviego.VodItem, q
 			break
 		}
 		a.seen[key] = true
-		a.items = append(a.items, v)
+		a.items = append(a.items, card{Key: key, Vod: v})
 		added++
 	}
 	return added
 }
 
 // Cards builds one display card per entry, sorted by how well the title
-// matches the query.
+// matches the query. Each entry keeps the key it was added under, so rows
+// stay put in the view as more sites answer instead of rebuilding.
 func (a *searchAggregator) Cards(query string) []card {
-	out := make([]card, 0, len(a.items))
-	for _, v := range a.items {
-		out = append(out, card{Vod: v})
-	}
+	out := make([]card, len(a.items))
+	copy(out, a.items)
 	sort.SliceStable(out, func(i, j int) bool {
 		ri, rj := moviego.SearchRank(out[i].Vod.Name, query), moviego.SearchRank(out[j].Vod.Name, query)
 		if ri != rj {

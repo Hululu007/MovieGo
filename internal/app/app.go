@@ -181,7 +181,6 @@ type App struct {
 	searchDone      *ui.Signal[int]
 	searchTotal     *ui.Signal[int]
 	searchFilter    *ui.Signal[string]
-	searchSeq       int
 	searchGen       atomic.Int64
 
 	folderSiteKey string
@@ -1751,13 +1750,7 @@ func (a *App) runSearchMode(rawQuery string, forceAll bool) {
 					agg.AddSite(site, pr.List, q)
 					cards := agg.Cards(q)
 					found = len(cards)
-					out := make([]card, len(cards))
-					for i, cc := range cards {
-						a.searchSeq++
-						cc.Key = fmt.Sprintf("s%d", a.searchSeq)
-						out[i] = cc
-					}
-					a.searchCards.Set(out)
+					a.searchCards.Set(cards)
 				}
 				a.searchDone.Set(done)
 				if done >= total {

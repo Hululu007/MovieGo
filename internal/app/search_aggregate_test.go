@@ -51,6 +51,29 @@ func TestSearchAggregatorKeepsResultsFromEachSite(t *testing.T) {
 	}
 }
 
+func TestSearchAggregatorKeepsCardKeysStable(t *testing.T) {
+	siteA := moviego.Site{Key: "a", Name: "站点甲"}
+	siteB := moviego.Site{Key: "b", Name: "站点乙"}
+	agg := newSearchAggregator()
+	agg.AddSite(siteA, []moviego.VodItem{
+		{ID: "1", Name: "云初令"},
+		{ID: "2", Name: "云初令2"},
+	}, "云初令")
+	before := map[string]bool{}
+	for _, c := range agg.Cards("云初令") {
+		if c.Key == "" || before[c.Key] {
+			t.Fatalf("card key missing or repeated: %+v", c)
+		}
+		before[c.Key] = true
+	}
+	agg.AddSite(siteB, []moviego.VodItem{{ID: "9", Name: "云初令"}}, "云初令")
+	for _, c := range agg.Cards("云初令") {
+		if c.Vod.SiteKey == "a" && !before[c.Key] {
+			t.Fatalf("existing card key changed after another site answered: %+v", c)
+		}
+	}
+}
+
 func TestSearchAggregateKeyNormalizesLabels(t *testing.T) {
 	if got, want := moviego.SearchAggregateKey("【HD】流浪地球"), moviego.SearchAggregateKey("流浪地球"); got != want {
 		t.Fatalf("key = %q, want %q", got, want)
