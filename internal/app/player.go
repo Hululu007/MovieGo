@@ -78,6 +78,7 @@ func (a *App) playerView() {
 		}
 		a.introOpen.Set(false)
 		a.introEnd.Set(0)
+		a.aspectOpen.Set(false)
 		a.aspect.Set("auto")
 		a.chromeHideTok++
 		a.chromeVisible.Set(true)
@@ -196,7 +197,7 @@ func (a *App) canAutoHideChrome() bool {
 	if a.player.Get() == nil || a.playerErr.Peek() != "" || a.playerLoading.Peek() {
 		return false
 	}
-	if a.introOpen.Peek() || a.audioOpen.Peek() || a.subOpen.Peek() {
+	if a.introOpen.Peek() || a.audioOpen.Peek() || a.subOpen.Peek() || a.aspectOpen.Peek() {
 		return false
 	}
 	st := a.pStatus.Peek()
@@ -879,6 +880,24 @@ func applyPlayerAspect(p *mpv.Player, key string) {
 	}
 }
 
+func (a *App) aspectPanel(p *mpv.Player) {
+	ui.Column().Style(trackPanelStyle()).Children(func() {
+		ui.Text(T("画面比例")).Style(s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.RGBA(255, 255, 255, 0.6))))
+		ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+			cur := a.aspect.Get()
+			for _, opt := range playerAspects {
+				o := opt
+				playerTrackButton(T(o.label), cur == o.key, func() {
+					a.aspect.Set(o.key)
+					applyPlayerAspect(p, o.key)
+					a.aspectOpen.Set(false)
+					a.showPlayerChrome()
+				})
+			}
+		})
+	})
+}
+
 func (a *App) playerControls(p *mpv.Player) {
 	seekPos := ui.NewSignal(-1.0)
 	drag := &seekDragState{}
@@ -919,6 +938,9 @@ func (a *App) playerControls(p *mpv.Player) {
 		})
 		ui.Show(func() bool { return a.subOpen.Get() && len(a.subTracks.Get()) > 1 }, func() {
 			ui.Dynamic(func() { a.subPanel(p) })
+		})
+		ui.Show(func() bool { return a.aspectOpen.Get() }, func() {
+			ui.Dynamic(func() { a.aspectPanel(p) })
 		})
 
 		ui.Show(func() bool { return !a.isLivePlayback() }, func() {
@@ -989,6 +1011,7 @@ func (a *App) playerControls(p *mpv.Player) {
 					if open {
 						a.audioOpen.Set(false)
 						a.subOpen.Set(false)
+						a.aspectOpen.Set(false)
 					}
 					a.showPlayerChrome()
 				})
@@ -1010,8 +1033,14 @@ func (a *App) playerControls(p *mpv.Player) {
 			}).Label(T("播放速度")).Style(playerToggleButtonStyle(func() bool { return false })).OnClick(a.cycleRate)
 
 			ui.Button(func() string {
-				return playerAspectLabel(a.aspect.Get())
-			}).Label(T("画面比例")).Style(playerToggleButtonStyle(func() bool { return false })).OnClick(a.cycleAspect)
+				if cur := a.aspect.Get(); cur != "" && cur != "auto" {
+					return playerAspectLabel(cur)
+				}
+				return T("比例")
+			}).Label(T("画面比例")).Style(playerToggleButtonStyle(func() bool {
+				cur := a.aspect.Get()
+				return a.aspectOpen.Get() || (cur != "" && cur != "auto")
+			})).OnClick(a.toggleAspectPanel)
 
 			roundIconButton(icPip, T("画中画"), a.togglePip)
 			roundIconButton(func() *ui.SVG {

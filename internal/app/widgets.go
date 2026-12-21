@@ -415,25 +415,27 @@ func loadingBlock(label string) {
 	})
 }
 
+// errorBlock is a page's failure state: a quiet, cardless block of text
+// placed directly on the page background, with a retry action when given.
 func errorBlock(msg, actionLabel string, action func()) {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(480), s.MaxWidth(480), s.Padding(28), s.Gap(12), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			s.MaxWidth(480), s.Gap(8), s.Align(s.Center),
 			ui.Animate(softMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(56), s.Height(56), s.Radius(18), s.Background(colCard),
-				s.Align(s.Center), s.Justify(s.Center),
-			)).Children(func() {
-				ui.Icon(icInfo).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colRed)))
-			})
-			ui.Text(T("加载失败")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
-			ui.Text(msg).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center)))
+			ui.Text(T("加载失败")).Style(s.Of(
+				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
+			if msg != "" {
+				ui.Text(msg).Style(s.Of(
+					s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center),
+				))
+			}
 			if action != nil && actionLabel != "" {
-				primaryAction(icRefresh, actionLabel).OnClick(action)
+				ui.Box().Style(s.Of(s.MarginTop(8))).Children(func() {
+					primaryAction(icRefresh, actionLabel).OnClick(action)
+				})
 			}
 		})
 	})

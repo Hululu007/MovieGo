@@ -202,6 +202,7 @@ type App struct {
 	subTrackID    *ui.Signal[int64]
 	audioOpen     *ui.Signal[bool]
 	subOpen       *ui.Signal[bool]
+	aspectOpen    *ui.Signal[bool]
 	aspect        *ui.Signal[string]
 	playGen       atomic.Int64
 	// Baseline for measuring the loading speed from the forward cache.
@@ -383,6 +384,7 @@ func New(resDir string, st *store.Store) (*App, error) {
 		subTrackID:    ui.NewSignal(int64(0)),
 		audioOpen:     ui.NewSignal(false),
 		subOpen:       ui.NewSignal(false),
+		aspectOpen:    ui.NewSignal(false),
 		aspect:        ui.NewSignal("auto"),
 		volume:        ui.NewSignal(clamp01(settings.Volume)),
 		muted:         ui.NewSignal(settings.Muted),
@@ -2010,6 +2012,7 @@ func (a *App) toggleAudioPanel() {
 	if open {
 		a.subOpen.Set(false)
 		a.introOpen.Set(false)
+		a.aspectOpen.Set(false)
 	}
 	a.showPlayerChrome()
 }
@@ -2020,23 +2023,19 @@ func (a *App) toggleSubPanel() {
 	if open {
 		a.audioOpen.Set(false)
 		a.introOpen.Set(false)
+		a.aspectOpen.Set(false)
 	}
 	a.showPlayerChrome()
 }
 
-// cycleAspect steps to the next picture shape and applies it right away,
-// like the playback speed button.
-func (a *App) cycleAspect() {
-	cur := a.aspect.Peek()
-	next := playerAspects[0].key
-	for i, opt := range playerAspects {
-		if opt.key == cur {
-			next = playerAspects[(i+1)%len(playerAspects)].key
-			break
-		}
+func (a *App) toggleAspectPanel() {
+	open := !a.aspectOpen.Peek()
+	a.aspectOpen.Set(open)
+	if open {
+		a.introOpen.Set(false)
+		a.audioOpen.Set(false)
+		a.subOpen.Set(false)
 	}
-	a.aspect.Set(next)
-	applyPlayerAspect(a.player.Peek(), next)
 	a.showPlayerChrome()
 }
 
