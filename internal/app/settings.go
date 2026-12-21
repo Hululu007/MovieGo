@@ -27,7 +27,7 @@ func (a *App) settingsConfigPane() {
 
 func (a *App) settingsConfigCard() {
 	ui.Column().Style(cardStyle()).Children(func() {
-		cardHeader(icLink, T("导入配置"), T("支持远程链接、本地文件、Base64、图片隐写与加密配置，多仓配置会提示选择仓库"))
+		cardHeader(T("导入配置"), T("支持远程链接、本地文件、Base64、图片隐写与加密配置，多仓配置会提示选择仓库"))
 		ui.Row().Style(s.Of(s.Gap(10), s.Align(s.Center), s.Wrap(true))).Children(func() {
 			ui.TextInput(a.configInput).
 				Placeholder(T("https://… 配置地址，或本地配置文件路径")).
@@ -117,7 +117,7 @@ func (a *App) savedConfigRow(c store.SavedConfig) {
 
 func (a *App) settingsDataCard() {
 	ui.Column().Style(cardStyle()).Children(func() {
-		cardHeader(icInfo, T("数据与存储"), T("配置、历史与收藏只保存在本机"))
+		cardHeader(T("数据与存储"), T("配置、历史与收藏只保存在本机"))
 		ui.Column().Style(s.Of(s.Gap(4))).Children(func() {
 			ui.Text(T("数据目录")).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint)))
 			ui.Text(a.store.Dir()).Style(s.Of(s.FontSize(12.5), s.TextColor(colMuted), s.LineHeight(1.5)))

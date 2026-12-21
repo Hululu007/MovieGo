@@ -207,7 +207,7 @@ func (a *App) detailHero(d *detailState) {
 					))
 					ui.Box().Style(s.Of(s.Width(3), s.Height(3), s.Radius(2), s.Background(s.RGBA(255, 255, 255, 0.45))))
 				}
-				if item.Remarks != "" {
+				if remarksVisible(item.Remarks) {
 					ui.Text(item.Remarks).Style(s.Of(
 						s.Padding(2, 8), s.Radius(999), s.Background(ovChip),
 						s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(ovForeground), s.NoWrap(true),
@@ -705,7 +705,11 @@ func (a *App) otherSiteCard(v moviego.VodItem) {
 		ui.Text(v.SiteName).Style(s.Of(
 			s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(2),
 		))
-		ui.Text(joinMeta(v.Name, v.Year, v.Actor, v.Remarks)).Style(s.Of(
+		remarks := v.Remarks
+		if !remarksVisible(remarks) {
+			remarks = ""
+		}
+		ui.Text(joinMeta(v.Name, v.Year, v.Actor, remarks)).Style(s.Of(
 			s.FontSize(13), s.TextColor(colMuted), s.MaxLines(2), s.LineHeight(1.55),
 		))
 		ui.Row().Style(s.Of(s.MarginTop(6))).Children(func() {

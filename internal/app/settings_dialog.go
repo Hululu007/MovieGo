@@ -264,19 +264,13 @@ func (a *App) settingsExperimentalPane() {
 		s.Width(s.Fill), s.MinHeight(370), s.Align(s.Center), s.Justify(s.Center),
 	)).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(420), s.MaxWidth(420), s.Padding(30, 28), s.Gap(10), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			s.MaxWidth(420), s.Gap(8), s.Align(s.Center),
 			ui.Animate(softMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(56), s.Height(56), s.Radius(18), s.Background(colWash),
-				s.Align(s.Center), s.Justify(s.Center),
-			)).Draw(a.drawSearchOrb).Children(func() {
-				ui.Icon(icSparkles).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colInk)))
-			})
-			ui.Text(T("实验性功能")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			ui.Text(T("实验性功能")).Style(s.Of(
+				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
 			ui.Text(T("这里暂时没有可用的实验性功能，后续版本会逐步开放。")).Style(s.Of(
 				s.FontSize(13), s.TextColor(colMuted), s.TextAlign(s.Center), s.LineHeight(1.6),
 			))

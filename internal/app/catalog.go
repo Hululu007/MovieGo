@@ -122,7 +122,7 @@ func (a *App) catalogContent() {
 			ui.Show(func() bool {
 				return len(a.cards.Get()) == 0 && !a.homeLoading.Get() && a.homeError.Get() == ""
 			}, func() {
-				emptyBlock(icFilm, T("这里还没有内容"), T("换一个分类或站点再试试"), T("刷新"), a.refreshHome)
+				emptyBlock(T("这里还没有内容"), T("换一个分类或站点再试试"), T("刷新"), a.refreshHome)
 			})
 			ui.Show(func() bool { return a.activeCat.Get() != "" && len(a.cards.Get()) > 0 }, func() {
 				a.moreBlock()
@@ -184,24 +184,20 @@ func (a *App) moreBlock() {
 func (a *App) welcomeView() {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(32))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(520), s.MaxWidth(520), s.Padding(32, 30, 30, 30), s.Gap(12), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Color: colShadow}),
+			s.MaxWidth(480), s.Gap(12), s.Align(s.Center),
 			ui.Animate(softMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(60), s.Height(60), s.Radius(18), s.Align(s.Center), s.Justify(s.Center),
-				s.Background(colWash),
-			)).Draw(a.drawSearchOrb).Children(func() {
-				ui.Icon(icPlay).Style(s.Of(s.Width(26), s.Height(26), s.TextColor(colInk)))
-			})
-			ui.Text(T("欢迎使用 MovieGo")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
+			ui.Text(T("欢迎使用 MovieGo")).Style(s.Of(
+				s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
 			ui.Text(T("导入一个 TVBox 配置即可开始。支持远程链接、本地文件、Base64、图片隐写与加密配置，多仓配置会提示选择仓库。")).Style(s.Of(
 				s.FontSize(13.5), s.TextColor(colMuted), s.LineHeight(1.7), s.TextAlign(s.Center),
 			))
-			primaryAction(icLink, T("导入配置")).OnClick(a.openConfigManagement)
-			ui.Text(T("配置、观看记录与收藏只保存在本机")).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint)))
+			ui.Box().Style(s.Of(s.MarginTop(6))).Children(func() {
+				primaryAction(icLink, T("导入配置")).OnClick(a.openConfigManagement)
+			})
+			ui.Text(T("配置、观看记录与收藏只保存在本机")).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MarginTop(2)))
 		})
 	})
 }

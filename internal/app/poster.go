@@ -484,8 +484,28 @@ func decodeDataPoster(rawURL string, maxSide int) (ui.ImageSource, bool) {
 	return src, true
 }
 
+// doubanHighResPosterURL promotes a Douban thumbnail URL (s_ratio_poster or
+// m_ratio_poster, roughly 270-540px wide) to its large l_ratio_poster copy
+// (1080px wide). Like xiugou-tv, the original URL is kept as a fallback for
+// older pictures that have no large variant.
+func doubanHighResPosterURL(rawURL string) (string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil || !isDoubanHost(u.Hostname()) {
+		return "", false
+	}
+	for _, token := range []string{"/view/photo/s_ratio_poster/", "/view/photo/m_ratio_poster/"} {
+		if strings.Contains(u.Path, token) {
+			v := *u
+			v.Path = strings.Replace(u.Path, token, "/view/photo/l_ratio_poster/", 1)
+			return v.String(), true
+		}
+	}
+	return "", false
+}
+
 // posterImage shows a poster for pic, handling TVBox @header suffixes, relay
-// fallbacks, data: images and Douban's referer requirements.
+// fallbacks, data: images and Douban's referer requirements. Larger cards ask
+// for the high-resolution Douban copy when one exists.
 func posterImage(pic string, opts netimage.Options) ui.Element {
 	installPosterClient()
 	src := posterurl.Parse(pic)
@@ -501,6 +521,12 @@ func posterImage(pic string, opts netimage.Options) ui.Element {
 			return ui.Image(func() ui.ImageSource { return img }).Fit(fit).Element
 		}
 		return posterPlaceholder(opts)
+	}
+	if opts.MaxSide >= 300 {
+		if hi, ok := doubanHighResPosterURL(src.URL); ok {
+			src.FallbackURL = src.URL
+			src.URL = hi
+		}
 	}
 	if len(src.Headers) > 0 || src.FallbackURL != "" {
 		posterSources.put(src)

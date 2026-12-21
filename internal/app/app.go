@@ -615,12 +615,19 @@ func (a *App) applyConfig(cfg *moviego.Config, name, location, kind string) {
 		a.loadLive()
 	}
 	if len(supported) == 0 {
+		a.homeGen.Add(1)
 		a.homeLoading.Set(false)
+		a.loadingMore.Set(false)
 		a.homeError.Set(T("该配置中没有可用的点播站点"))
 		a.cats.Set(nil)
 		a.setCards(nil)
+		a.siteKey.Set("")
+		a.siteName.Set("")
 		a.activeCat.Set("")
 		a.activeCatName.Set("")
+		a.page.Set(1)
+		a.pageCount.Set(1)
+		a.total.Set(0)
 		return
 	}
 	a.homeError.Set("")
@@ -642,6 +649,7 @@ func (a *App) selectSite(site moviego.Site) {
 	a.pageCount.Set(1)
 	a.total.Set(0)
 	a.moreError.Set("")
+	a.loadingMore.Set(false)
 	a.cats.Set(nil)
 	a.homeError.Set("")
 	a.homeLoading.Set(true)
@@ -1093,12 +1101,59 @@ func (a *App) activateSaved(c store.SavedConfig) {
 }
 
 func (a *App) removeSaved(c store.SavedConfig) {
+	wasActive := c.Location != "" && c.Location == a.activeConfigLoc.Peek()
 	if err := a.store.RemoveConfig(c.ID); err != nil {
 		a.toast(T("删除配置失败：") + err.Error())
 		return
 	}
+	if wasActive {
+		if remaining := a.store.Configs(); len(remaining) > 0 {
+			// Fall through to the next saved configuration so the pages
+			// immediately show its content instead of the removed one.
+			a.refreshConfigs()
+			a.activateSaved(remaining[0])
+			a.toast(T("已删除配置：") + c.Name)
+			return
+		}
+		a.clearActiveConfig()
+	}
 	a.refreshConfigs()
 	a.toast(T("已删除配置：") + c.Name)
+}
+
+// clearActiveConfig drops the active site configuration and resets every page
+// that was showing its content.
+func (a *App) clearActiveConfig() {
+	a.homeGen.Add(1)
+	a.liveGen.Add(1)
+	a.svc.SetConfig(nil, "")
+	a.sites.Set(nil)
+	a.configName.Set("")
+	a.configMeta.Set("")
+	a.activeConfigLoc.Set("")
+	_ = a.store.UpdateSettings(func(st *store.Settings) {
+		st.ConfigSource = ""
+		st.ConfigLabel = ""
+	})
+	a.homeCache = nil
+	a.homeCacheSite = ""
+	a.catFilters = nil
+	a.resetFilters()
+	a.setCards(nil)
+	a.cats.Set(nil)
+	a.activeCat.Set("")
+	a.activeCatName.Set("")
+	a.siteKey.Set("")
+	a.siteName.Set("")
+	a.page.Set(1)
+	a.pageCount.Set(1)
+	a.total.Set(0)
+	a.moreError.Set("")
+	a.homeError.Set("")
+	a.homeLoading.Set(false)
+	a.loadingMore.Set(false)
+	a.liveState.Set(nil)
+	a.route.Set(routeHome)
 }
 
 func (a *App) refreshConfigs() {
@@ -1654,7 +1709,7 @@ func applyDoubanMeta(item *moviego.VodItem, det *moviego.VodDetail, meta *douban
 	if item.Lang == "" && len(meta.Languages) > 0 {
 		item.Lang = strings.Join(meta.Languages, " / ")
 	}
-	if item.Score == "" && meta.HasRating {
+	if item.Score == "" && meta.HasRating && meta.Rating > 0 {
 		item.Score = fmt.Sprintf(T("豆瓣 %.1f"), meta.Rating)
 	}
 	if item.Director == "" && len(meta.Directors) > 0 {

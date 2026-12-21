@@ -262,7 +262,7 @@ func (a *App) folderPage() {
 				ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(4, 36, 28, 36), s.MinWidth(0))).Scrollbars(false).Children(func() {
 					ui.Column().Style(s.Of(s.Gap(18), s.MinWidth(0))).Children(func() {
 						if len(st.Items) == 0 {
-							emptyBlock(icFolder, T("此目录暂无内容"), T("可返回上一级或刷新重试"), T("刷新"), a.folderRefresh)
+							emptyBlock(T("此目录暂无内容"), T("可返回上一级或刷新重试"), T("刷新"), a.folderRefresh)
 						} else {
 							ui.Box().Style(s.Of(
 								s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(168))), s.Gap(18),

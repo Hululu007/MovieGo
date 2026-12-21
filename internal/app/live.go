@@ -80,7 +80,7 @@ func (a *App) liveBody() {
 			st := a.liveState.Get()
 			return st != nil && !st.Loading && len(st.Channels) == 0 && st.Error == ""
 		}, func() {
-			emptyBlock(icWave, T("还没有直播频道"), T("在配置中添加 lives 直播源"), "", nil)
+			emptyBlock(T("还没有直播频道"), T("在配置中添加 lives 直播源"), "", nil)
 		})
 		ui.Show(func() bool {
 			st := a.liveState.Get()
@@ -135,7 +135,7 @@ func (a *App) liveContent() {
 				})
 				if len(filtered) == 0 {
 					ui.Column().Style(s.Of(s.Grow(1), s.MinHeight(0))).Children(func() {
-						emptyBlock(icSearch, T("没有匹配的频道"), T("换个分组或关键词再试试"), "", nil)
+						emptyBlock(T("没有匹配的频道"), T("换个分组或关键词再试试"), "", nil)
 					})
 				} else {
 					total := len(filtered)

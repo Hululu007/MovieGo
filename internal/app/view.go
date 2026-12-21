@@ -207,8 +207,13 @@ func (a *App) topNav() {
 					From: s.RGBA(11, 12, 15, 0.76), To: s.Transparent, Angle: 180,
 				}))
 			}
-			// Leave the bar transparent so the page's own backdrop (aurora
-			// glow and gradient) runs straight through it with no seam.
+			// Home and detail scroll content under the bar, so once the hero
+			// has scrolled away give it a solid background to keep the tabs
+			// readable. Other pages start below the bar, so leaving it
+			// transparent lets the page backdrop run through without a seam.
+			if route := a.route.Get(); route == routeHome || route == routeDetail {
+				return s.Of(s.Background(colBg), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine))
+			}
 			return s.Of(s.Background(s.Transparent))
 		}),
 	)).Children(func() {

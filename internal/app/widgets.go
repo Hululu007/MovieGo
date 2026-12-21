@@ -43,30 +43,50 @@ func posterVisualStyle() style.Attr {
 		s.Cursor(s.CursorPointer),
 		ui.Animate(cardMotion),
 		s.Hover(
-			s.Y(-3), s.Scale(1.012), s.BorderColor(colLineHi),
-			s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow}),
+			s.Y(-6), s.Scale(1.03), s.BorderColor(colLineHi),
+			s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow}),
 		),
 	)
 }
 
-// scoreVisible reports whether a score is a positive number worth showing;
-// sites often return "0" or "0.0" for unrated titles.
-func scoreVisible(score string) bool {
+// parseScore extracts the numeric value of a score or rating-like string.
+func parseScore(score string) (float64, bool) {
 	v := strings.TrimSpace(score)
 	if v == "" {
-		return false
+		return 0, false
 	}
 	if i := strings.LastIndex(v, " "); i >= 0 {
 		v = strings.TrimSpace(v[i+1:])
 	}
 	v = strings.TrimSuffix(v, "分")
 	f, err := strconv.ParseFloat(v, 64)
-	return err == nil && f > 0
+	return f, err == nil
+}
+
+// scoreVisible reports whether a score is a positive number worth showing;
+// sites often return "0" or "0.0" for unrated titles.
+func scoreVisible(score string) bool {
+	f, ok := parseScore(score)
+	return ok && f > 0
+}
+
+// remarksVisible reports whether a remarks string is worth showing. Some sites
+// put the rating in remarks instead of the score field, using "0" or "0.0"
+// for unrated titles, which should be hidden just like a zero score.
+func remarksVisible(remarks string) bool {
+	v := strings.TrimSpace(remarks)
+	if v == "" {
+		return false
+	}
+	if f, ok := parseScore(v); ok {
+		return f > 0
+	}
+	return true
 }
 
 func posterArt(v moviego.VodItem) {
 	if posterAvailable(v.Pic) {
-		posterImage(v.Pic, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
+		posterImage(v.Pic, netimage.Options{MaxSide: 520, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
 			fillBoth, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
 		))
 	} else {
@@ -81,7 +101,7 @@ func posterArt(v moviego.VodItem) {
 			ui.Text(v.Score).Style(s.Of(s.FontSize(10.5), s.FontWeight(s.Semibold), s.TextColor(ovForeground)))
 		})
 	}
-	if v.Remarks != "" {
+	if remarksVisible(v.Remarks) {
 		ui.Box().Style(s.Of(
 			s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(64),
 			ui.GradientFill(ui.LinearGradient{From: s.Transparent, To: s.RGBA(4, 5, 8, 0.86), Angle: 180}),
@@ -371,20 +391,12 @@ func (a *App) pageHeader(title string, subtitle func() string, right func()) {
 	})
 }
 
-func cardHeader(icon *ui.SVG, title, desc string) {
-	ui.Row().Style(s.Of(s.Gap(12), s.Align(s.Center))).Children(func() {
-		ui.Box().Style(s.Of(
-			s.Width(36), s.Height(36), s.Radius(12), s.Background(colWash),
-			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
-		)).Children(func() {
-			ui.Icon(icon).Style(s.Of(s.Width(16), s.Height(16), s.TextColor(colInk)))
-		})
-		ui.Column().Style(s.Of(s.Gap(2), s.Grow(1), s.MinWidth(0))).Children(func() {
-			ui.Text(title).Style(s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colText)))
-			if desc != "" {
-				ui.Text(desc).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.LineHeight(1.5)))
-			}
-		})
+func cardHeader(title, desc string) {
+	ui.Column().Style(s.Of(s.Gap(2), s.MinWidth(0))).Children(func() {
+		ui.Text(title).Style(s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colText)))
+		if desc != "" {
+			ui.Text(desc).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.LineHeight(1.5)))
+		}
 	})
 }
 
@@ -427,27 +439,27 @@ func errorBlock(msg, actionLabel string, action func()) {
 	})
 }
 
-func emptyBlock(icon *ui.SVG, title, desc, actionLabel string, action func()) {
+// emptyBlock is a page's empty state: a quiet, cardless block of text (with
+// an optional action) placed directly on the page background.
+func emptyBlock(title, desc, actionLabel string, action func()) {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(460), s.MaxWidth(460), s.Padding(30, 28, 30, 28), s.Gap(10), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			s.MaxWidth(420), s.Gap(8), s.Align(s.Center),
 			ui.Animate(softMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(56), s.Height(56), s.Radius(18), s.Background(colCard),
-				s.Align(s.Center), s.Justify(s.Center),
-			)).Children(func() {
-				ui.Icon(icon).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colFaint)))
-			})
-			ui.Text(title).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			ui.Text(title).Style(s.Of(
+				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
 			if desc != "" {
-				ui.Text(desc).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center)))
+				ui.Text(desc).Style(s.Of(
+					s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center),
+				))
 			}
 			if action != nil && actionLabel != "" {
-				primaryAction(nil, actionLabel).OnClick(action)
+				ui.Box().Style(s.Of(s.MarginTop(8))).Children(func() {
+					primaryAction(nil, actionLabel).OnClick(action)
+				})
 			}
 		})
 	})

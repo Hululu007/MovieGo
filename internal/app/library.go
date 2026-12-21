@@ -42,7 +42,7 @@ func (a *App) minePage() {
 				})
 				ui.Show(func() bool { return len(a.history.Get()) == 0 }, func() {
 					ui.Box().Style(s.Of(s.Grow(1), s.MinHeight(200))).Children(func() {
-						emptyBlock(icHistory, T("还没有观看记录"), T("播放过的影片会出现在这里，并记录上次观看的进度"), "", nil)
+						emptyBlock(T("还没有观看记录"), T("播放过的影片会出现在这里，并记录上次观看的进度"), "", nil)
 					})
 				})
 				ui.Show(func() bool { return len(a.history.Get()) > 0 }, func() {
@@ -65,7 +65,7 @@ func (a *App) minePage() {
 				})
 				ui.Show(func() bool { return len(a.favs.Get()) == 0 }, func() {
 					ui.Box().Style(s.Of(s.Grow(1), s.MinHeight(200))).Children(func() {
-						emptyBlock(icHeart, T("还没有收藏"), T("在影片详情页点击「收藏」，就能在这里快速找到"), "", nil)
+						emptyBlock(T("还没有收藏"), T("在影片详情页点击「收藏」，就能在这里快速找到"), "", nil)
 					})
 				})
 				ui.Show(func() bool { return len(a.favs.Get()) > 0 }, func() {

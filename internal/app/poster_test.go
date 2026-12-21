@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"moviego/internal/posterurl"
@@ -160,5 +161,30 @@ func TestDoubanMirrorAttempts(t *testing.T) {
 	}
 	if mirrors := doubanMirrorURLs("https://example.com/a.jpg"); len(mirrors) != 0 {
 		t.Fatalf("non-douban mirrors = %v", mirrors)
+	}
+}
+
+func TestDoubanHighResPosterURL(t *testing.T) {
+	for _, raw := range []string{
+		"https://img3.doubanio.com/view/photo/s_ratio_poster/public/p1.jpg",
+		"https://img9.doubanio.com/view/photo/m_ratio_poster/public/p1.jpg",
+	} {
+		got, ok := doubanHighResPosterURL(raw)
+		if !ok {
+			t.Fatalf("%q should upgrade", raw)
+		}
+		want := strings.Replace(raw, "s_ratio_poster", "l_ratio_poster", 1)
+		want = strings.Replace(want, "m_ratio_poster", "l_ratio_poster", 1)
+		if got != want {
+			t.Fatalf("upgrade(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	for _, raw := range []string{
+		"https://img3.doubanio.com/view/photo/l_ratio_poster/public/p1.jpg",
+		"https://example.com/view/photo/s_ratio_poster/public/p1.jpg",
+	} {
+		if got, ok := doubanHighResPosterURL(raw); ok {
+			t.Fatalf("upgrade(%q) = %q, want unchanged", raw, got)
+		}
 	}
 }

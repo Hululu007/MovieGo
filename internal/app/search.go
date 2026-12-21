@@ -434,19 +434,13 @@ func (a *App) searchStoppedBar() {
 func (a *App) searchEmpty() {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(460), s.MaxWidth(460), s.Padding(30, 28, 30, 28), s.Gap(10), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			s.MaxWidth(420), s.Gap(8), s.Align(s.Center),
 			ui.Animate(searchSoftMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(56), s.Height(56), s.Radius(18), s.Background(colCard),
-				s.Align(s.Center), s.Justify(s.Center),
-			)).Children(func() {
-				ui.Icon(icSearch).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colFaint)))
-			})
-			ui.Text(T("没有找到相关影片")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			ui.Text(T("没有找到相关影片")).Style(s.Of(
+				s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
 			ui.Text(T("换个关键词，或切换到「全部站点」再试一次")).Style(s.Of(
 				s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center),
 			))
@@ -457,19 +451,13 @@ func (a *App) searchEmpty() {
 func (a *App) searchHint() {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(520), s.MaxWidth(520), s.Padding(32, 30, 30, 30), s.Gap(12), s.Align(s.Center), s.Radius(20),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Color: colShadow}),
+			s.MaxWidth(480), s.Gap(12), s.Align(s.Center),
 			ui.Animate(searchSoftMotion),
-			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+			s.Enter(s.Opacity(0), s.Y(10)),
 		)).Children(func() {
-			ui.Box().Style(s.Of(
-				s.Width(60), s.Height(60), s.Radius(18), s.Background(colWash),
-				s.Align(s.Center), s.Justify(s.Center),
-			)).Draw(a.drawSearchOrb).Children(func() {
-				ui.Icon(icSearch).Style(s.Of(s.Width(26), s.Height(26), s.TextColor(colInk)))
-			})
-			ui.Text(T("搜索影片")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
+			ui.Text(T("搜索影片")).Style(s.Of(
+				s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(colText), s.TextAlign(s.Center),
+			))
 			ui.Text(T("支持在全部站点或当前站点中搜索。全部站点模式会并行查询，结果会边搜边显示。")).Style(s.Of(
 				s.FontSize(13.5), s.TextColor(colMuted), s.LineHeight(1.7), s.TextAlign(s.Center),
 			))

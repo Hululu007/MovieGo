@@ -232,10 +232,10 @@ func heroMeta(item doubanmeta.Subject) string {
 
 // heroRating prefers the full Douban detail score over the collection summary.
 func heroRating(item doubanmeta.Subject, detail *doubanmeta.Detail) (float64, bool) {
-	if detail != nil && detail.HasRating {
+	if detail != nil && detail.HasRating && detail.Rating > 0 {
 		return detail.Rating, true
 	}
-	if item.HasRating {
+	if item.HasRating && item.Rating > 0 {
 		return item.Rating, true
 	}
 	return 0, false
@@ -366,7 +366,7 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 		s.Width(resumeCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
 		ui.Animate(cardMotion),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
-		s.Hover(s.Y(-3), s.Scale(1.012)),
+		s.Hover(s.Y(-6), s.Scale(1.03)),
 	))
 	drag.bind(card, func() { a.openDetail(h.SiteKey, h.VodID, true) }).Children(func() {
 		ui.Box().Style(s.Of(
@@ -374,7 +374,7 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 			s.Position(s.Relative), s.Background(colCard),
 			s.BorderWidth(1), s.BorderColor(colLine),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
-			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
+			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow})),
 		)).Children(func() {
 			ui.Dynamic(func() {
 				art := a.historyArtwork(h)
@@ -383,11 +383,10 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 				}
 				if posterAvailable(art) {
 					posterImage(art, netimage.Options{MaxSide: 640, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
-						absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
+						absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.05)),
 					))
 				}
 			})
-			cardHoverBadge(icPlay)
 			if h.Duration > 0 {
 				ui.Box().Style(s.Of(
 					s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(4), s.Background(ovTrack),
@@ -460,7 +459,7 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 		s.Width(railCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
 		ui.Animate(cardMotion),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
-		s.Hover(s.Y(-3), s.Scale(1.012)),
+		s.Hover(s.Y(-6), s.Scale(1.03)),
 	))
 	drag.bind(card, func() { a.searchByTitle(title) }).Children(func() {
 		ui.Box().Style(s.Of(
@@ -468,13 +467,12 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 			s.Position(s.Relative), s.Background(colCard),
 			s.BorderWidth(1), s.BorderColor(colLine),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
-			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
+			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow})),
 		)).Children(func() {
 			posterImage(doubanmeta.HighResPoster(item.Cover), netimage.Options{
 				MaxSide: 420, Placeholder: colCard, Fit: ui.Cover,
-			}).Style(s.Of(absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06))))
-			cardHoverBadge(icSearch)
-			if item.HasRating {
+			}).Style(s.Of(absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.05))))
+			if item.HasRating && item.Rating > 0 {
 				ratingChip(fmt.Sprintf("%.1f", item.Rating))
 			}
 		})
@@ -488,25 +486,6 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 		if meta != "" {
 			ui.Text(meta).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
 		}
-	})
-}
-
-// cardHoverBadge is the round badge a card shows while the pointer is over it.
-func cardHoverBadge(icon *ui.SVG) {
-	ui.Box().Style(s.Of(
-		absFill, s.Align(s.Center), s.Justify(s.Center),
-		s.Background(s.RGBA(4, 5, 8, 0.32)), s.Opacity(0), s.Hover(s.Opacity(1)),
-		ui.Animate(softMotion),
-	)).Children(func() {
-		ui.Box().Style(s.Of(
-			s.Width(44), s.Height(44), s.Radius(22), s.Background(ovForeground),
-			s.Align(s.Center), s.Justify(s.Center),
-			s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.35)}),
-			ui.Animate(softMotion),
-			s.Hover(s.Scale(1.08)),
-		)).Children(func() {
-			ui.Icon(icon).Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovInk)))
-		})
 	})
 }
 

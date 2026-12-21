@@ -153,3 +153,16 @@ func TestScoreVisibleHidesZero(t *testing.T) {
 		}
 	}
 }
+
+func TestRemarksVisibleHidesZeroRating(t *testing.T) {
+	for _, s := range []string{"", " ", "0", "0.0", "0分"} {
+		if remarksVisible(s) {
+			t.Fatalf("zero rating remarks %q should be hidden", s)
+		}
+	}
+	for _, s := range []string{"HD", "更新至 18 集", "全 24 集", "8.4", "9.0分"} {
+		if !remarksVisible(s) {
+			t.Fatalf("remarks %q should be shown", s)
+		}
+	}
+}
