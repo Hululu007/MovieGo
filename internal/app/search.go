@@ -35,7 +35,7 @@ var (
 )
 
 func (a *App) searchPage() {
-	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Children(func() {
+	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Draw(a.drawSearchAurora).Children(func() {
 		a.searchHeader()
 		ui.Row().Style(s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0))).Children(func() {
 			a.searchSidebar()
@@ -466,7 +466,7 @@ func (a *App) searchHint() {
 			ui.Box().Style(s.Of(
 				s.Width(60), s.Height(60), s.Radius(18), s.Background(colWash),
 				s.Align(s.Center), s.Justify(s.Center),
-			)).Children(func() {
+			)).Draw(a.drawSearchOrb).Children(func() {
 				ui.Icon(icSearch).Style(s.Of(s.Width(26), s.Height(26), s.TextColor(colInk)))
 			})
 			ui.Text(T("搜索影片")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
