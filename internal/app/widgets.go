@@ -3,6 +3,7 @@ package app
 import (
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/egoist/mygo/style"
 	s "github.com/egoist/mygo/style"
@@ -10,6 +11,21 @@ import (
 	"github.com/egoist/mygo/ui/netimage"
 
 	"moviego/internal/moviego"
+)
+
+// Shared motion: cards lift and ease their shadows under the pointer, pills
+// settle their colors, and numbers count between values. The search page
+// keeps its own copies so its transitions stay self-contained.
+var (
+	cardMotion = &ui.Transition{
+		Animation: ui.Snappy,
+		Colors:    true, Opacity: true, Radius: true, Shadow: true, Pose: true,
+		Position:     true,
+		ExitDuration: 140 * time.Millisecond,
+	}
+	softMotion = &ui.Transition{Animation: ui.Snappy}
+	textMotion = ui.ContentTransition{Animation: ui.Snappy}
+	numMotion  = ui.ContentTransition{Numeric: true, Animation: ui.Snappy}
 )
 
 var fillBoth = s.Of(s.Width(s.Fill), s.Height(s.Fill))
@@ -21,10 +37,15 @@ var absFill = s.Of(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Right(0), s.Bo
 
 func posterVisualStyle() style.Attr {
 	return s.Of(
-		s.Width(s.Fill), s.AspectRatio(2.0/3.0), s.Radius(12), s.Overflow(s.Clip), s.Position(s.Relative),
+		s.Width(s.Fill), s.AspectRatio(2.0/3.0), s.Radius(14), s.Overflow(s.Clip), s.Position(s.Relative),
 		s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
 		s.Cursor(s.CursorPointer),
-		s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: colShadow})),
+		ui.Animate(cardMotion),
+		s.Hover(
+			s.Y(-3), s.Scale(1.012), s.BorderColor(colLineHi),
+			s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow}),
+		),
 	)
 }
 
@@ -45,7 +66,9 @@ func scoreVisible(score string) bool {
 
 func posterArt(v moviego.VodItem) {
 	if posterAvailable(v.Pic) {
-		posterImage(v.Pic, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(fillBoth)
+		posterImage(v.Pic, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
+			fillBoth, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
+		))
 	} else {
 		posterFallback()
 	}
@@ -84,18 +107,23 @@ func posterCard(v moviego.VodItem, showSite bool, onOpen func()) {
 }
 
 func posterCardWithBadge(v moviego.VodItem, showSite bool, badgeText string, onOpen func()) {
-	ui.Column().Style(s.Of(s.Gap(8), s.Cursor(s.CursorPointer), s.MinWidth(0))).OnClick(onOpen).Children(func() {
+	ui.Column().Style(s.Of(
+		s.Gap(8), s.Cursor(s.CursorPointer), s.MinWidth(0),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		s.Exit(s.Opacity(0), s.Scale(0.97)),
+	)).OnClick(onOpen).Children(func() {
 		ui.Box().Style(posterVisualStyle()).Children(func() {
 			posterArt(v)
 			if badgeText != "" {
 				ui.Text(badgeText).Style(s.Of(
-					s.Position(s.Absolute), s.Top(8), s.Left(8), s.Padding(3, 7), s.Radius(7),
+					s.Position(s.Absolute), s.Top(8), s.Left(8), s.Padding(3, 8), s.Radius(999),
 					s.Background(ovChip), s.FontSize(10.5), s.FontWeight(s.Semibold),
 					s.TextColor(ovForeground), s.NoWrap(true),
 				))
 			}
 		})
-		ui.Text(v.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
+		ui.Text(v.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 		if meta := cardMeta(v, showSite); meta != "" {
 			ui.Text(meta).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.MaxLines(1)))
 		}
@@ -124,16 +152,22 @@ func cardMeta(v moviego.VodItem, showSite bool) string {
 func badge(text string, bg, fg style.Color) ui.Element {
 	return ui.Text(text).Style(s.Of(
 		s.FontSize(11), s.FontWeight(s.Medium), s.TextColor(fg),
-		s.Background(bg), s.Padding(3, 8), s.Radius(6), s.NoWrap(true),
+		s.Background(bg), s.Padding(3, 9), s.Radius(999), s.NoWrap(true),
 	))
 }
 
 func primaryAction(icon *ui.SVG, text string) ui.Element {
+	base := s.Of(
+		s.Padding(10, 20), s.Radius(999), s.FontWeight(s.Semibold),
+		s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: colShadow}),
+		ui.Animate(softMotion),
+		s.Hover(s.Y(-1), s.Shadow(s.BoxShadow{Y: 6, Blur: 18, Color: colShadow})),
+	)
 	if icon == nil {
-		return ui.PrimaryButton(text).Style(s.Of(s.Padding(9, 18), s.Radius(10), s.FontWeight(s.Semibold)))
+		return ui.PrimaryButton(text).Style(base)
 	}
-	return ui.PrimaryButton("").Label(text).Style(s.Of(
-		s.Padding(9, 18), s.Radius(10), s.FontWeight(s.Semibold), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
+	return ui.PrimaryButton("").Label(text).Style(s.Of(base,
+		s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
 	)).Children(func() {
 		ui.Icon(icon).Style(s.Of(s.Width(15), s.Height(15)))
 		ui.Text(text).Style(s.NoWrap(true))
@@ -141,17 +175,18 @@ func primaryAction(icon *ui.SVG, text string) ui.Element {
 }
 
 func ghostAction(icon *ui.SVG, text string) ui.Element {
-	if icon == nil {
-		return ui.Button(text).Style(s.Of(
-			s.Padding(9, 18), s.Radius(10), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
-		))
-	}
-	return ui.Button("").Label(text).Style(s.Of(
-		s.Padding(9, 18), s.Radius(10), s.FontWeight(s.Medium), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
+	base := s.Of(
+		s.Padding(9, 18), s.Radius(999), s.FontWeight(s.Medium),
 		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-		s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(colCard), s.BorderColor(colLineHi), s.Y(-1)),
+	)
+	if icon == nil {
+		return ui.Button(text).Style(s.Of(base, s.Cursor(s.CursorPointer)))
+	}
+	return ui.Button("").Label(text).Style(s.Of(base,
+		s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
 	)).Children(func() {
 		ui.Icon(icon).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colMuted)))
 		ui.Text(text).Style(s.NoWrap(true))
@@ -160,8 +195,10 @@ func ghostAction(icon *ui.SVG, text string) ui.Element {
 
 func iconButton(icon *ui.SVG, label string, onClick func()) ui.Element {
 	return ui.Button("").Label(label).Style(s.Of(
-		s.Width(34), s.Height(34), s.Padding(0), s.Radius(10), s.Align(s.Center), s.Justify(s.Center),
+		s.Width(34), s.Height(34), s.Padding(0), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Cursor(s.CursorPointer),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+		ui.Animate(softMotion),
 		s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
 	)).OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.Of(s.Width(16), s.Height(16), s.TextColor(colMuted)))
@@ -172,7 +209,8 @@ func roundIconButton[V ui.SVGValue](icon V, label string, onClick func()) ui.Ele
 	return ui.Button("").Label(label).Style(s.Of(
 		s.Width(38), s.Height(38), s.Padding(0), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.Transparent), s.BorderWidth(0), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(ovFillHover)),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(ovFillHover), s.Scale(1.06)),
 	)).OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
 	})
@@ -257,15 +295,29 @@ func (d *horizontalDrag) rail(el ui.Element) ui.Element {
 	return el.OnPointer(d.onPointer).Scrollbars(false)
 }
 
-// selectChip is a filter pill: washed in the ink color while it is picked.
+// selectChip is a filter pill: a raised white pill while picked, a quiet
+// label with a soft hover surface otherwise.
 func selectChip(label string, active func() bool, drag *horizontalDrag, onClick func()) {
 	el := ui.Row().Style(s.Of(
-		s.Padding(7, 14), s.Radius(999), s.BorderWidth(1), s.Cursor(s.CursorPointer), s.NoShrink(true), s.Align(s.Center),
+		s.MinHeight(34), s.Padding(0, 15), s.Radius(999), s.BorderWidth(1),
+		s.Cursor(s.CursorPointer), s.NoShrink(true), s.Align(s.Center),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active() {
-				return s.Of(s.Background(colWash), s.BorderColor(colWash))
+				bg := colPanel
+				if isDarkPalette() {
+					bg = colCard
+				}
+				return s.Of(
+					s.Background(bg), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(bg)),
+				)
 			}
-			return s.Of(s.Background(colPanel), s.BorderColor(colLine), s.Hover(s.Background(colCard), s.BorderColor(colLineHi)))
+			return s.Of(
+				s.Background(s.Transparent), s.BorderColor(s.Transparent),
+				s.Hover(s.Background(colPanel), s.BorderColor(colLine)),
+			)
 		}),
 	))
 	if drag != nil {
@@ -275,10 +327,17 @@ func selectChip(label string, active func() bool, drag *horizontalDrag, onClick 
 	}
 	el.Children(func() {
 		ui.Text(label).Style(s.Of(
-			s.FontSize(13), s.FontWeight(s.Medium), s.NoWrap(true),
+			s.FontSize(13), s.NoWrap(true),
+			ui.Animate(softMotion),
+			s.FontWeight(func() style.Weight {
+				if active() {
+					return style.Semibold
+				}
+				return style.Medium
+			}),
 			s.TextColor(func() style.Color {
 				if active() {
-					return colInk
+					return colText
 				}
 				return colMuted
 			}),
@@ -286,13 +345,25 @@ func selectChip(label string, active func() bool, drag *horizontalDrag, onClick 
 	})
 }
 
+// isDarkPalette reports the active palette without needing the app context;
+// pages and dialogs use it to pick raised surfaces.
+func isDarkPalette() bool {
+	return colBg == darkAppPalette.bg
+}
+
+// pageHeader draws the page's title block: a small muted status line above a
+// large bold title, with optional actions on the right.
 func (a *App) pageHeader(title string, subtitle func() string, right func()) {
-	ui.Row().Style(s.Of(s.Padding(22, 28, 14, 28), s.Gap(14), s.Align(s.Center))).Children(func() {
-		ui.Column().Style(s.Of(s.Gap(3), s.Grow(1), s.MinWidth(0))).Children(func() {
-			ui.Text(title).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(colText)))
+	ui.Row().Style(s.Of(s.Padding(20, 36, 14, 36), s.Gap(16), s.Align(s.End))).Children(func() {
+		ui.Column().Style(s.Of(s.Gap(4), s.Grow(1), s.MinWidth(0))).Children(func() {
 			if subtitle != nil {
-				ui.Text(subtitle).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.MaxLines(1)))
+				ui.Text(subtitle).Style(s.Of(
+					s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colMuted), s.MaxLines(1),
+				)).ContentTransition(textMotion)
 			}
+			ui.Text(title).Style(s.Of(
+				s.FontSize(28), s.FontWeight(s.Bold), s.TextColor(colText), s.MaxLines(1), s.LineHeight(1.2),
+			))
 		})
 		if right != nil {
 			right()
@@ -303,38 +374,49 @@ func (a *App) pageHeader(title string, subtitle func() string, right func()) {
 func cardHeader(icon *ui.SVG, title, desc string) {
 	ui.Row().Style(s.Of(s.Gap(12), s.Align(s.Center))).Children(func() {
 		ui.Box().Style(s.Of(
-			s.Width(34), s.Height(34), s.Radius(10), s.Background(colCard),
-			s.Align(s.Center), s.Justify(s.Center),
+			s.Width(36), s.Height(36), s.Radius(12), s.Background(colWash),
+			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
 		)).Children(func() {
 			ui.Icon(icon).Style(s.Of(s.Width(16), s.Height(16), s.TextColor(colInk)))
 		})
 		ui.Column().Style(s.Of(s.Gap(2), s.Grow(1), s.MinWidth(0))).Children(func() {
 			ui.Text(title).Style(s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colText)))
 			if desc != "" {
-				ui.Text(desc).Style(s.Of(s.FontSize(12), s.TextColor(colMuted)))
+				ui.Text(desc).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.LineHeight(1.5)))
 			}
 		})
 	})
 }
 
 func loadingBlock(label string) {
-	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(14), s.Padding(40))).Children(func() {
-		ui.Spinner().Style(s.Of(s.Width(26), s.Height(26), s.TextColor(colInk)))
-		ui.Text(label).Style(s.Of(s.FontSize(13), s.TextColor(colMuted)))
+	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
+		ui.Column().Style(s.Of(
+			s.Padding(26, 34), s.Gap(12), s.Align(s.Center), s.Radius(20),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		)).Children(func() {
+			ui.Spinner().Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colInk)))
+			ui.Text(label).Style(s.Of(s.FontSize(13), s.TextColor(colMuted)))
+		})
 	})
 }
 
 func errorBlock(msg, actionLabel string, action func()) {
 	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
 		ui.Column().Style(s.Of(
-			s.Width(480), s.MaxWidth(480), s.Padding(26), s.Gap(12), s.Align(s.Center), s.Radius(18),
+			s.Width(480), s.MaxWidth(480), s.Padding(28), s.Gap(12), s.Align(s.Center), s.Radius(20),
 			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
 		)).Children(func() {
 			ui.Box().Style(s.Of(
-				s.Width(46), s.Height(46), s.Radius(14), s.Background(colCard),
+				s.Width(56), s.Height(56), s.Radius(18), s.Background(colCard),
 				s.Align(s.Center), s.Justify(s.Center),
 			)).Children(func() {
-				ui.Icon(icInfo).Style(s.Of(s.Width(22), s.Height(22), s.TextColor(colRed)))
+				ui.Icon(icInfo).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colRed)))
 			})
 			ui.Text(T("加载失败")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
 			ui.Text(msg).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center)))
@@ -346,20 +428,28 @@ func errorBlock(msg, actionLabel string, action func()) {
 }
 
 func emptyBlock(icon *ui.SVG, title, desc, actionLabel string, action func()) {
-	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(40))).Children(func() {
-		ui.Box().Style(s.Of(
-			s.Width(56), s.Height(56), s.Radius(18), s.Background(colPanel),
-			s.BorderWidth(1), s.BorderColor(colLine), s.Align(s.Center), s.Justify(s.Center),
+	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
+		ui.Column().Style(s.Of(
+			s.Width(460), s.MaxWidth(460), s.Padding(30, 28, 30, 28), s.Gap(10), s.Align(s.Center), s.Radius(20),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
 		)).Children(func() {
-			ui.Icon(icon).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colFaint)))
+			ui.Box().Style(s.Of(
+				s.Width(56), s.Height(56), s.Radius(18), s.Background(colCard),
+				s.Align(s.Center), s.Justify(s.Center),
+			)).Children(func() {
+				ui.Icon(icon).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colFaint)))
+			})
+			ui.Text(title).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			if desc != "" {
+				ui.Text(desc).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6), s.TextAlign(s.Center)))
+			}
+			if action != nil && actionLabel != "" {
+				primaryAction(nil, actionLabel).OnClick(action)
+			}
 		})
-		ui.Text(title).Style(s.Of(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText)))
-		if desc != "" {
-			ui.Text(desc).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.TextAlign(s.Center)))
-		}
-		if action != nil && actionLabel != "" {
-			primaryAction(nil, actionLabel).OnClick(action)
-		}
 	})
 }
 

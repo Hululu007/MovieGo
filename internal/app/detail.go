@@ -34,7 +34,7 @@ func detailTabLabels() []string {
 }
 
 func (a *App) detailPage() {
-	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0))).Children(func() {
+	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0))).Draw(a.drawSearchAurora).Children(func() {
 		ui.Show(func() bool {
 			d := a.detail.Get()
 			return d != nil && (d.Loading || (d.Waiting && d.Detail != nil))
@@ -67,7 +67,7 @@ func (a *App) detailBody(d *detailState) {
 		ui.Column().Style(s.Of(s.MinWidth(0))).Children(func() {
 			a.detailHero(d)
 			ui.Column().Style(s.Of(
-				s.Background(colBg), s.Padding(0, railGutter, 48, railGutter), s.MinWidth(0),
+				s.Padding(0, railGutter, 48, railGutter), s.MinWidth(0),
 			)).Children(func() {
 				a.detailTabBar()
 				a.detailSection(0, func() { a.episodesTab(d) })
@@ -173,6 +173,8 @@ func (a *App) detailHero(d *detailState) {
 		// Small poster card pinned to the bottom-right of the hero.
 		ui.Column().Style(s.Of(
 			s.Position(s.Absolute), s.Left(railGutter), s.Right(railGutter), s.Bottom(24), s.Gap(8), s.ZIndex(2),
+			ui.Animate(cardMotion),
+			s.Enter(s.Opacity(0), s.Y(16)),
 		)).Children(func() {
 			ui.Dynamic(func() {
 				logo := ""
@@ -241,9 +243,10 @@ func (a *App) detailHero(d *detailState) {
 					}),
 				))
 				ui.Button("").Label(T("展开")).Style(s.Of(
-					s.MinWidth(32), s.Height(32), s.PaddingX(8), s.Radius(6), s.Background(ovChip),
+					s.MinWidth(32), s.Height(32), s.PaddingX(12), s.Radius(999), s.Background(ovChip),
 					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-					s.Hover(s.Background(ovFillHover)),
+					ui.Animate(softMotion),
+					s.Hover(s.Background(ovFillHover), s.Scale(1.04)),
 				)).OnClick(func() { a.detailExpanded.Set(!a.detailExpanded.Peek()) }).Children(func() {
 					ui.Text(func() string {
 						if a.detailExpanded.Get() {
@@ -279,8 +282,10 @@ func (a *App) detailPlayButton() {
 		return T("播放")
 	}
 	ui.Button("").Label(label).Style(s.Of(
-		s.MinHeight(44), s.PaddingX(24), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
-		s.Background(ovForeground), s.Hover(s.Background(inkWhite)),
+		s.MinHeight(46), s.PaddingX(26), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
+		s.Background(ovForeground), s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.35)}),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(inkWhite), s.Y(-2), s.Scale(1.02)),
 	)).OnClick(func() { a.playSelected(true) }).Children(func() {
 		ui.Icon(icPlay).Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovInk)))
 		ui.Text(label).Style(s.Of(s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(ovInk), s.NoWrap(true)))
@@ -289,10 +294,11 @@ func (a *App) detailPlayButton() {
 
 func (a *App) detailRoundButton[V ui.SVGValue](icon V, label string, onClick func()) {
 	ui.Button("").Label(label).Style(s.Of(
-		s.Width(44), s.Height(44), s.Padding(0), s.Radius(999),
+		s.Width(46), s.Height(46), s.Padding(0), s.Radius(999),
 		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
 		s.Background(ovFill), s.BorderWidth(1), s.BorderColor(ovLine),
-		s.Hover(s.Background(ovFillHover)),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(ovFillHover), s.Scale(1.06)),
 	)).OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
 	})
@@ -382,34 +388,50 @@ func episodeTitle(name string, number int) string {
 func (a *App) detailTabBar() {
 	ui.Row().Style(s.Of(
 		s.Position(s.Sticky), s.Top(navHeight), s.ZIndex(4),
-		s.Background(colBg), s.Gap(28), s.Align(s.Center), s.Height(detailTabHeight),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine),
+		s.Background(colBg), s.Gap(6), s.Align(s.Center), s.Height(detailTabHeight),
+		s.PaddingX(6), s.BorderWidth(0, 0, 1, 0), s.BorderColor(colLine),
 	)).Children(func() {
 		ui.Dynamic(func() {
 			current := a.detailActiveSection()
 			for i, label := range detailTabLabels() {
 				idx := i
 				open := current == idx
-				ui.Column().Style(s.Of(
-					s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center), s.Gap(6),
-					s.Cursor(s.CursorPointer),
+				ui.Row().Style(s.Of(
+					s.Height(32), s.PaddingX(14), s.Radius(999), s.Align(s.Center),
+					s.Cursor(s.CursorPointer), s.BorderWidth(1),
+					ui.Animate(softMotion),
+					s.Dynamic(func() s.Attr {
+						if open {
+							bg := colPanel
+							if isDarkPalette() {
+								bg = colCard
+							}
+							return s.Of(
+								s.Background(bg), s.BorderColor(colLine),
+								s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+								s.Hover(s.Background(bg)),
+							)
+						}
+						return s.Of(
+							s.Background(s.Transparent), s.BorderColor(s.Transparent),
+							s.Hover(s.Background(colPanel), s.BorderColor(colLine)),
+						)
+					}),
 				)).OnClick(func() { a.scrollToDetailSection(idx) }).Children(func() {
 					ui.Text(label).Style(s.Of(
-						s.FontSize(14), s.NoWrap(true), s.FontWeight(s.Semibold),
+						s.FontSize(13.5), s.NoWrap(true),
+						ui.Animate(softMotion),
+						s.FontWeight(func() style.Weight {
+							if open {
+								return style.Semibold
+							}
+							return style.Medium
+						}),
 						s.TextColor(func() style.Color {
 							if open {
 								return colText
 							}
 							return colMuted
-						}),
-					))
-					ui.Box().Style(s.Of(
-						s.Width(20), s.Height(2), s.Radius(2),
-						s.Background(func() s.Color {
-							if open {
-								return colInk
-							}
-							return s.Transparent
 						}),
 					))
 				})
@@ -420,9 +442,9 @@ func (a *App) detailTabBar() {
 
 func sectionHeading(title, caption string) {
 	ui.Row().Style(s.Of(s.Gap(12), s.Align(s.Center), s.MinHeight(32), s.PaddingBottom(12))).Children(func() {
-		ui.Text(title).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colText)))
+		ui.Text(title).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
 		if caption != "" {
-			ui.Text(caption).Style(s.Of(s.FontSize(12), s.TextColor(colFaint)))
+			ui.Text(caption).Style(s.Of(s.FontSize(12.5), s.TextColor(colFaint)))
 		}
 	})
 }
@@ -445,19 +467,31 @@ func (a *App) episodesTab(d *detailState) {
 					active := func() bool { return a.detailSource.Get() == idx }
 					failed := func() bool { return a.lineFailed.Get()[lineKey(idx, src)] }
 					chip := ui.Row().Style(s.Of(
-						s.MinHeight(36), s.Padding(4, 12), s.Radius(999), s.BorderWidth(1), s.Gap(4),
+						s.MinHeight(36), s.Padding(4, 13), s.Radius(999), s.BorderWidth(1), s.Gap(5),
 						s.Align(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+						ui.Animate(softMotion),
 						s.Dynamic(func() s.Attr {
+							bg := colPanel
+							if isDarkPalette() {
+								bg = colCard
+							}
 							if active() {
 								if failed() {
 									return s.Of(s.Background(colWash), s.BorderColor(colRed))
 								}
-								return s.Of(s.Background(colWash), s.BorderColor(colSelect))
+								return s.Of(
+									s.Background(bg), s.BorderColor(colLine),
+									s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+									s.Hover(s.Background(bg)),
+								)
 							}
 							if failed() {
-								return s.Of(s.Background(s.Transparent), s.BorderColor(colRed), s.Hover(s.Background(colCard)))
+								return s.Of(s.Background(s.Transparent), s.BorderColor(colRed), s.Hover(s.Background(bg)))
 							}
-							return s.Of(s.Background(s.Transparent), s.BorderColor(colLineHi), s.Hover(s.Background(colCard)))
+							return s.Of(
+								s.Background(s.Transparent), s.BorderColor(s.Transparent),
+								s.Hover(s.Background(bg), s.BorderColor(colLine)),
+							)
 						}),
 					))
 					srcDrag.bind(chip, func() { a.detailSelectSource(idx) }).Children(func() {
@@ -468,13 +502,20 @@ func (a *App) episodesTab(d *detailState) {
 							ui.Icon(icCheck).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colInk)))
 						})
 						ui.Text(sourceLabel(src)).Style(s.Of(
-							s.FontSize(13), s.FontWeight(s.Medium), s.NoWrap(true), s.MaxWidth(180),
-							s.TextColor(func() style.Color {
+							s.FontSize(13), s.NoWrap(true), s.MaxWidth(180),
+							ui.Animate(softMotion),
+							s.FontWeight(func() style.Weight {
 								if active() {
-									return colInk
+									return style.Semibold
 								}
+								return style.Medium
+							}),
+							s.TextColor(func() style.Color {
 								if failed() {
 									return colRed
+								}
+								if active() {
+									return colText
 								}
 								return colMuted
 							}),
@@ -496,7 +537,7 @@ func (a *App) episodesTab(d *detailState) {
 				return fmt.Sprintf(T("共 %d 集"), len(order))
 			}).Style(s.Of(s.FontSize(14), s.TextColor(colText), s.NoWrap(true)))
 			ui.Row().Style(s.Of(
-				s.Padding(3), s.Radius(10), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine), s.Gap(2),
+				s.Padding(3), s.Radius(999), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine), s.Gap(2),
 			)).Children(func() {
 				a.orderChip(T("正序"), false)
 				a.orderChip(T("倒序"), true)
@@ -525,13 +566,16 @@ func (a *App) episodesTab(d *detailState) {
 						active := func() bool { return a.detailPlayEp.Get() == epIdx }
 						card := ui.Box().Style(s.Of(
 							s.Width(episodeCardWidth), s.NoShrink(true), s.Height(124),
-							s.Radius(10), s.Overflow(s.Clip), s.Position(s.Relative),
+							s.Radius(12), s.Overflow(s.Clip), s.Position(s.Relative),
 							s.Background(colCard), s.BorderWidth(1), s.Cursor(s.CursorPointer),
+							ui.Animate(cardMotion),
+							s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.98)),
+							s.Hover(s.Y(-3), s.Scale(1.02), s.Shadow(s.BoxShadow{Y: 10, Blur: 26, Color: colShadow})),
 							s.Dynamic(func() s.Attr {
 								if active() {
 									return s.Of(s.BorderColor(colInk), s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: colShadow}))
 								}
-								return s.Of(s.BorderColor(colLine), s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: colShadow})))
+								return s.Of(s.BorderColor(colLine), s.Hover(s.BorderColor(colLineHi)))
 							}),
 						))
 						drag.bind(card, func() { a.playEpisode(d, si, epIdx, true) }).Children(func() {
@@ -591,16 +635,28 @@ func (a *App) episodesTab(d *detailState) {
 func (a *App) orderChip(label string, desc bool) {
 	active := func() bool { return a.episodeDesc.Get() == desc }
 	ui.Row().Style(s.Of(
-		s.MinWidth(32), s.Height(32), s.PaddingX(10), s.Radius(6), s.Cursor(s.CursorPointer), s.Align(s.Center),
+		s.MinWidth(40), s.Height(28), s.PaddingX(12), s.Radius(999), s.Cursor(s.CursorPointer), s.Align(s.Center),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active() {
-				return s.Of(s.Background(colRaise))
+				bg := colPanel
+				if isDarkPalette() {
+					bg = colRaise
+				}
+				return s.Of(s.Background(bg), s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}))
 			}
-			return s.Of(s.Background(s.Transparent))
+			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(colRaise)))
 		}),
 	)).OnClick(func() { a.episodeDesc.Set(desc) }).Children(func() {
 		ui.Text(label).Style(s.Of(
-			s.FontSize(13), s.FontWeight(s.Medium), s.NoWrap(true),
+			s.FontSize(12.5), s.NoWrap(true),
+			ui.Animate(softMotion),
+			s.FontWeight(func() style.Weight {
+				if active() {
+					return style.Semibold
+				}
+				return style.Medium
+			}),
 			s.TextColor(func() style.Color {
 				if active() {
 					return colText
@@ -639,22 +695,27 @@ func (a *App) otherSitesTab() {
 
 func (a *App) otherSiteCard(v moviego.VodItem) {
 	ui.Column().Style(s.Of(
-		s.Padding(12), s.Gap(4), s.Radius(10),
+		s.Padding(14, 16), s.Gap(5), s.Radius(16),
 		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		s.Hover(s.Y(-2), s.Scale(1.008), s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 12, Blur: 30, Color: colShadow})),
 	)).Children(func() {
 		ui.Text(v.SiteName).Style(s.Of(
 			s.FontSize(15), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(2),
 		))
 		ui.Text(joinMeta(v.Name, v.Year, v.Actor, v.Remarks)).Style(s.Of(
-			s.FontSize(14), s.TextColor(colMuted), s.MaxLines(2), s.LineHeight(1.5),
+			s.FontSize(13), s.TextColor(colMuted), s.MaxLines(2), s.LineHeight(1.55),
 		))
-		ui.Row().Style(s.Of(s.MarginTop(4))).Children(func() {
+		ui.Row().Style(s.Of(s.MarginTop(6))).Children(func() {
 			ui.Button("").Label(T("换到此站")).Style(s.Of(
-				s.Height(36), s.PaddingX(16), s.Radius(999), s.Align(s.Center), s.Cursor(s.CursorPointer),
-				s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLineHi), s.TextColor(colText),
-				s.Hover(s.Background(colRaise)),
+				s.Height(34), s.PaddingX(16), s.Radius(999), s.Align(s.Center), s.Cursor(s.CursorPointer),
+				s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine), s.TextColor(colText),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(colRaise), s.BorderColor(colLineHi), s.Scale(1.03)),
 			)).OnClick(func() { a.openVod(v, false) }).Children(func() {
-				ui.Text(T("换到此站")).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.NoWrap(true)))
+				ui.Text(T("换到此站")).Style(s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colText), s.NoWrap(true)))
 			})
 		})
 	})
@@ -706,19 +767,26 @@ func (a *App) recommendationsTab(d *detailState) {
 				r := rec
 				ui.Column().Style(s.Of(
 					s.Width(146), s.Gap(8), s.NoShrink(true), s.Cursor(s.CursorPointer),
+					ui.Animate(cardMotion),
+					s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+					s.Hover(s.Y(-3), s.Scale(1.015)),
 				)).OnClick(func() { a.searchByTitle(r.Title) }).Children(func() {
 					ui.Box().Style(s.Of(
-						s.Width(146), s.Height(208), s.Radius(10), s.Overflow(s.Clip),
+						s.Width(146), s.Height(208), s.Radius(12), s.Overflow(s.Clip),
 						s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
-						s.Position(s.Relative), s.Hover(s.BorderColor(colLineHi)),
+						s.Position(s.Relative),
+						s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+						s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
 					)).Children(func() {
 						if posterAvailable(r.Poster) {
-							posterImage(r.Poster, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(absFill)
+							posterImage(r.Poster, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
+								absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
+							))
 						}
 					})
-					ui.Text(r.Title).Style(s.Of(s.FontSize(15), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
+					ui.Text(r.Title).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 					if r.Year != "" {
-						ui.Text(r.Year).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.MaxLines(1)))
+						ui.Text(r.Year).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
 					}
 				})
 			}
@@ -734,13 +802,19 @@ func castSection(cast []doubanmeta.Person) {
 	}
 	scroll := ui.NewScrollState()
 	drag := newHorizontalDrag(scroll)
-	ui.Row().TrackScroll(scroll).Style(s.Of(s.Overflow(s.ScrollX), s.Gap(12), s.PaddingY(4), s.MinWidth(0))).OnPointer(drag.onPointer).Scrollbars(false).Children(func() {
+	ui.Row().TrackScroll(scroll).Style(s.Of(s.Overflow(s.ScrollX), s.Gap(14), s.PaddingY(4), s.MinWidth(0))).OnPointer(drag.onPointer).Scrollbars(false).Children(func() {
 		for _, person := range shown {
 			p := person
-			ui.Column().Style(s.Of(s.Width(64), s.Align(s.Center), s.Gap(8), s.NoShrink(true))).Children(func() {
+			ui.Column().Style(s.Of(
+				s.Width(72), s.Align(s.Center), s.Gap(8), s.NoShrink(true),
+				ui.Animate(cardMotion), s.Hover(s.Y(-3), s.Scale(1.03)),
+			)).Children(func() {
 				ui.Box().Style(s.Of(
-					s.Width(64), s.Height(64), s.Radius(32), s.Overflow(s.Clip),
+					s.Width(64), s.Height(64), s.Radius(999), s.Overflow(s.Clip),
 					s.Background(colRaise), s.Align(s.Center), s.Justify(s.Center),
+					s.BorderWidth(1), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
+					s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 8, Blur: 20, Color: colShadow})),
 				)).Children(func() {
 					if posterAvailable(p.Portrait) {
 						posterImage(p.Portrait, netimage.Options{MaxSide: 200, Placeholder: colRaise, Fit: ui.Cover}).Style(fillBoth)
@@ -753,9 +827,9 @@ func castSection(cast []doubanmeta.Person) {
 						ui.Text(mark).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colMuted)))
 					}
 				})
-				ui.Text(p.Name).Style(s.Of(s.FontSize(15), s.TextColor(colText), s.MaxLines(1)))
+				ui.Text(p.Name).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
 				if p.Role != "" {
-					ui.Text(p.Role).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.MaxLines(1)))
+					ui.Text(p.Role).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MaxLines(1)))
 				}
 			})
 		}
@@ -766,11 +840,11 @@ func castSection(cast []doubanmeta.Person) {
 func (a *App) commentsTab() {
 	ui.Column().Style(s.Of(s.PaddingTop(20), s.MinWidth(0))).Children(func() {
 		ui.Row().Style(s.Of(s.Gap(12), s.Align(s.Center), s.PaddingBottom(12))).Children(func() {
-			ui.Text(T("影片评论")).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			ui.Text(T("影片评论")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
 			ui.Text(T("豆瓣 · 热门短评")).Style(s.Of(
 				s.Padding(4, 12), s.Radius(999),
 				s.Background(s.RGBA(19, 108, 65, 0.20)), s.BorderWidth(1), s.BorderColor(s.RGBA(19, 108, 65, 0.35)),
-				s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(colGreen), s.NoWrap(true),
+				s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(colGreen), s.NoWrap(true),
 			))
 		})
 		ui.Show(a.commentsBusy, func() {
@@ -791,7 +865,7 @@ func (a *App) commentsTab() {
 		}, func() {
 			ui.Text(T("暂无可显示的豆瓣短评")).Style(s.Of(s.FontSize(13), s.TextColor(colMuted)))
 		})
-		ui.Column().Style(s.Of(s.MaxWidth(860))).Children(func() {
+		ui.Column().Style(s.Of(s.MaxWidth(860), s.Gap(10))).Children(func() {
 			ui.For(a.comments, func(c doubanmeta.Comment) string { return c.ID + "|" + c.Author }, func(c doubanmeta.Comment) {
 				a.commentRow(c)
 			})
@@ -800,7 +874,14 @@ func (a *App) commentsTab() {
 }
 
 func (a *App) commentRow(c doubanmeta.Comment) {
-	ui.Column().Style(s.Of(s.PaddingY(12), s.Gap(4))).Children(func() {
+	ui.Column().Style(s.Of(
+		s.Padding(14, 16), s.Gap(6), s.Radius(14),
+		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(8)),
+		s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 8, Blur: 22, Color: colShadow})),
+	)).Children(func() {
 		ui.Row().Style(s.Of(s.Gap(12), s.Align(s.Center), s.Wrap(true))).Children(func() {
 			ui.Text(c.Author).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 			ui.Row().Style(s.Of(s.Gap(2), s.Align(s.Center))).Children(func() {
@@ -812,7 +893,7 @@ func (a *App) commentRow(c doubanmeta.Comment) {
 						}
 						return icStarOutline
 					}).Style(s.Of(
-						s.Width(15), s.Height(15),
+						s.Width(14), s.Height(14),
 						s.TextColor(func() style.Color {
 							if star <= c.Stars {
 								return colAmber
@@ -823,11 +904,10 @@ func (a *App) commentRow(c doubanmeta.Comment) {
 				}
 			})
 			if c.Votes > 0 {
-				ui.Text(fmt.Sprintf(T("%d 人觉得有用"), c.Votes)).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.NoWrap(true)))
+				ui.Text(fmt.Sprintf(T("%d 人觉得有用"), c.Votes)).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.NoWrap(true)))
 			}
 		})
-		ui.Text(c.Text).Style(s.Of(s.FontSize(15), s.TextColor(colMuted), s.LineHeight(1.5)))
-		ui.Box().Style(s.Of(s.Height(1), s.Width(s.Fill), s.Background(colLine), s.MarginTop(8)))
+		ui.Text(c.Text).Style(s.Of(s.FontSize(14), s.TextColor(colMuted), s.LineHeight(1.6)))
 	})
 }
 

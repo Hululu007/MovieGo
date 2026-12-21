@@ -103,7 +103,7 @@ func (a *App) catalogFilterBar() {
 				count++
 			}
 		}
-		ui.Column().Style(s.Of(s.Padding(0, 28, 12, 28), s.Gap(8), s.MinWidth(0))).Children(func() {
+		ui.Column().Style(s.Of(s.Padding(0, 36, 12, 36), s.Gap(8), s.MinWidth(0))).Children(func() {
 			for i, row := range rows {
 				r := row
 				first := i == 0
@@ -128,11 +128,15 @@ func (a *App) catalogFilterBar() {
 							if count > 0 {
 								label = fmt.Sprintf(T("已选 %d 项"), count)
 							}
-							ui.Text(label).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.NoWrap(true)))
+							ui.Text(label).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.NoWrap(true))).ContentTransition(numMotion)
 							ui.Show(func() bool { return count > 0 }, func() {
 								ui.Row().Style(s.Of(
-									s.Padding(4, 6), s.Radius(8), s.Gap(4), s.Align(s.Center),
-									s.Cursor(s.CursorPointer), s.Hover(s.Background(colCard)),
+									s.Padding(5, 9), s.Radius(999), s.Gap(4), s.Align(s.Center),
+									s.Cursor(s.CursorPointer), s.Background(colPanel),
+									s.BorderWidth(1), s.BorderColor(colLine),
+									s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+									ui.Animate(softMotion),
+									s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
 								)).OnClick(a.clearCatalogFilters).Children(func() {
 									ui.Icon(icClose).Style(s.Of(s.Width(12), s.Height(12), s.TextColor(colMuted)))
 									ui.Text(T("清除筛选")).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.NoWrap(true)))
@@ -148,15 +152,24 @@ func (a *App) catalogFilterBar() {
 
 func filterOptionChip(label string, active bool, drag *horizontalDrag, onClick func()) {
 	el := ui.Row().Style(s.Of(
-		s.MinHeight(30), s.PaddingX(13), s.Radius(999), s.Align(s.Center), s.NoShrink(true),
+		s.MinHeight(32), s.PaddingX(13), s.Radius(999), s.Align(s.Center), s.NoShrink(true),
 		s.Cursor(s.CursorPointer),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active {
-				return s.Of(s.Background(colWash), s.BorderWidth(1), s.BorderColor(colWash))
+				bg := colPanel
+				if isDarkPalette() {
+					bg = colCard
+				}
+				return s.Of(
+					s.Background(bg), s.BorderWidth(1), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(bg)),
+				)
 			}
 			return s.Of(
-				s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-				s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
+				s.Background(s.Transparent), s.BorderWidth(1), s.BorderColor(s.Transparent),
+				s.Hover(s.Background(colPanel), s.BorderColor(colLine)),
 			)
 		}),
 	))
@@ -167,10 +180,17 @@ func filterOptionChip(label string, active bool, drag *horizontalDrag, onClick f
 	}
 	el.Children(func() {
 		ui.Text(label).Style(s.Of(
-			s.FontSize(12.5), s.FontWeight(s.Medium), s.NoWrap(true),
+			s.FontSize(12.5), s.NoWrap(true),
+			ui.Animate(softMotion),
+			s.FontWeight(func() style.Weight {
+				if active {
+					return style.Semibold
+				}
+				return style.Medium
+			}),
 			s.TextColor(func() style.Color {
 				if active {
-					return colInk
+					return colText
 				}
 				return colMuted
 			}),

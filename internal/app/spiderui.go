@@ -253,11 +253,12 @@ func (a *App) spiderDialogView() {
 		}
 		panel.Label(title).Style(s.Of(
 			s.Width(560), s.MaxWidth(560), s.Padding(22), s.Gap(14),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(18),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(20),
+			s.Shadow(s.BoxShadow{Y: 20, Blur: 56, Color: colShadow}),
 		))
 
 		ui.Row().Style(s.Of(s.Width(s.Fill), s.Gap(10), s.Align(s.Center))).Children(func() {
-			ui.Text(title).Style(s.Of(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(colText), s.Grow(1), s.MinWidth(0)))
+			ui.Text(title).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText), s.Grow(1), s.MinWidth(0)))
 			if d.Cancelable {
 				iconButton(icClose, T("关闭"), func() {
 					a.sendSpiderInput(dialogID, moviego.UIInput{Type: "cancel"})
@@ -316,12 +317,17 @@ func (a *App) spiderDialogButton(dialogID int, b moviego.UIButton) {
 	var el ui.Element
 	if b.Which == -1 {
 		el = ui.PrimaryButton(b.Text).Style(s.Of(
-			s.Padding(9, 16), s.Radius(10), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer),
+			s.Padding(10, 18), s.Radius(999), s.FontWeight(s.Semibold), s.Cursor(s.CursorPointer),
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 8, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Hover(s.Y(-1), s.Scale(1.02)),
 		))
 	} else {
 		el = ui.Button(b.Text).Style(s.Of(
-			s.Padding(9, 16), s.Radius(10), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer),
-			s.Background(colCard), s.TextColor(colText), s.Hover(s.Background(colRaise)),
+			s.Padding(10, 18), s.Radius(999), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer),
+			s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine), s.TextColor(colText),
+			ui.Animate(softMotion),
+			s.Hover(s.Background(colRaise), s.BorderColor(colLineHi), s.Y(-1)),
 		))
 	}
 	if !b.Enabled {
@@ -340,8 +346,10 @@ func (a *App) spiderList(dialogID int, list *moviego.UIList) {
 			idx, text := i, item
 			checked := list.IsChecked(i)
 			ui.Row().Style(s.Of(
-				s.Width(s.Fill), s.Gap(9), s.Align(s.Center), s.Padding(8, 10), s.Radius(9),
-				s.Cursor(s.CursorPointer), s.Hover(s.Background(colCard)),
+				s.Width(s.Fill), s.Gap(9), s.Align(s.Center), s.Padding(9, 11), s.Radius(12),
+				s.Cursor(s.CursorPointer),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(colCard), s.X(2)),
 			)).OnClick(func() {
 				ii := idx
 				a.sendSpiderInput(dialogID, moviego.UIInput{Type: "item", Index: &ii})

@@ -18,9 +18,10 @@ import (
 func (a *App) searchDropdown(panel ui.Element) {
 	panel.Style(s.Of(
 		s.Padding(0), s.MinWidth(0), s.Background(colPop),
-		s.BorderWidth(1), s.BorderColor(colLineHi), s.Radius(14),
-		s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+		s.BorderWidth(1), s.BorderColor(colLine), s.Radius(16),
+		s.Shadow(s.BoxShadow{Y: 14, Blur: 40, Color: colShadow}),
 		s.Overflow(s.Clip),
+		ui.Animate(softMotion),
 	))
 	ui.Column().Style(s.Of(s.Width(s.Fill), s.Gap(0), s.MinWidth(0))).Children(func() {
 		ui.Dynamic(func() {
@@ -37,17 +38,26 @@ func (a *App) searchDropdown(panel ui.Element) {
 
 // searchQuickRow offers a one-click search for the text typed in the field.
 func (a *App) searchQuickRow(q string) {
-	ui.Column().Style(s.Of(s.Padding(14), s.Gap(8), s.MinWidth(0))).Children(func() {
-		ui.Text(T("搜索")).Style(s.Of(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText)))
+	ui.Column().Style(s.Of(s.Padding(14), s.Gap(10), s.MinWidth(0))).Children(func() {
+		ui.Text(T("搜索")).Style(s.Of(
+			s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(colFaint), s.LetterSpacing(0.6),
+		))
 		ui.Row().Style(s.Of(
-			s.Padding(8, 10), s.Radius(10), s.Gap(8), s.Align(s.Center),
-			s.Background(colCard), s.Hover(s.Background(colRaise)), s.Cursor(s.CursorPointer),
+			s.MinHeight(44), s.Padding(0, 12), s.Radius(12), s.Gap(9), s.Align(s.Center),
+			s.Background(colBg), s.BorderWidth(1), s.BorderColor(s.Transparent),
+			ui.Animate(softMotion),
+			s.Hover(s.Background(colCard), s.BorderColor(colLine)),
+			s.Cursor(s.CursorPointer),
 		)).OnClick(func() { a.searchTerm(q) }).Children(func() {
-			ui.Icon(icSearch).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colMuted)))
+			ui.Icon(icSearch).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colMuted)))
 			ui.Text(fmt.Sprintf(T("搜索 “%s”"), q)).Style(s.Of(
-				s.FontSize(13.5), s.TextColor(colText), s.Grow(1), s.MinWidth(0), s.MaxLines(1),
+				s.FontSize(13.5), s.FontWeight(s.Medium), s.TextColor(colText), s.Grow(1), s.MinWidth(0), s.MaxLines(1),
 			))
-			ui.Text("Enter").Style(s.Of(s.FontSize(11), s.TextColor(colFaint)))
+			ui.Text("Enter").Style(s.Of(
+				s.FontSize(10.5), s.FontWeight(s.Medium), s.TextColor(colFaint),
+				s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+				s.Padding(2, 7), s.Radius(6), s.Shadow(s.BoxShadow{Y: 1, Blur: 2, Color: colShadow}),
+			))
 		})
 	})
 }
@@ -81,7 +91,10 @@ func (a *App) hotSearchTitles() []string {
 
 func (a *App) searchHotSection() {
 	ui.Column().Style(s.Of(s.Padding(14, 14, 14, 10), s.Gap(8), s.MinWidth(0))).Children(func() {
-		ui.Text(T("热搜")).Style(s.Of(s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText)))
+		ui.Text(T("热搜")).Style(s.Of(
+			s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(colFaint),
+			s.Padding(0, 2), s.LetterSpacing(0.6),
+		))
 		ui.Dynamic(func() {
 			all := a.hotSearchTitles()
 			if len(all) == 0 {
@@ -108,11 +121,13 @@ func (a *App) searchHotSection() {
 					ui.Text(T("已显示全部热搜")).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint)))
 				} else {
 					ui.Row().Style(s.Of(
-						s.Padding(4, 10), s.Radius(8), s.Cursor(s.CursorPointer), s.Hover(s.Background(colCard)),
+						s.Padding(5, 12), s.Radius(999), s.Cursor(s.CursorPointer),
+						ui.Animate(softMotion),
+						s.Hover(s.Background(colBg)),
 					)).OnClick(func() {
 						a.hotCount.Set(a.hotCount.Peek() + 10)
 					}).Children(func() {
-						ui.Text(T("更多")).Style(s.Of(s.FontSize(12.5), s.TextColor(colMuted)))
+						ui.Text(T("更多")).Style(s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colMuted)))
 					})
 				}
 			})
@@ -131,33 +146,36 @@ func (a *App) hotSearchItem(rank int, term string) {
 		rankColor = style.Hex("#BA8D28")
 	}
 	ui.Row().Style(s.Of(
-		s.Padding(4, 4), s.Radius(8), s.Gap(2), s.Align(s.Center),
-		s.Hover(s.Background(colCard)), s.Cursor(s.CursorPointer), s.MinWidth(0),
+		s.Padding(6, 8), s.Radius(10), s.Gap(2), s.Align(s.Center),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(colBg), s.X(2)), s.Cursor(s.CursorPointer), s.MinWidth(0),
 	)).OnClick(func() { a.searchTerm(term) }).Children(func() {
 		ui.Text(strconv.Itoa(rank)).Style(s.Of(
 			s.Width(24), s.FontSize(12.5), s.FontWeight(s.Bold), s.TextColor(rankColor), s.NoWrap(true),
 		))
 		ui.Text(term).Style(s.Of(
-			s.FontSize(13), s.TextColor(colText), s.Grow(1), s.MinWidth(0), s.MaxLines(1),
+			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.Grow(1), s.MinWidth(0), s.MaxLines(1),
 		))
 	})
 }
 
 func (a *App) searchHistorySection() {
 	ui.Column().Style(s.Of(
-		s.Width(s.Fill), s.Padding(14, 4, 14, 14), s.Gap(10), s.MinWidth(0),
+		s.Width(s.Fill), s.Padding(14, 6, 14, 14), s.Gap(10), s.MinWidth(0),
 		s.BorderWidth(1, 0, 0, 0), s.BorderColor(colLine),
 	)).Children(func() {
 		ui.Row().Style(s.Of(s.Align(s.Center))).Children(func() {
 			ui.Text(T("搜索历史")).Style(s.Of(
-				s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText), s.Grow(1),
+				s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(colFaint), s.Grow(1), s.LetterSpacing(0.6),
 			))
 			ui.Dynamic(func() {
 				if len(a.searchHistory.Get()) == 0 {
 					return
 				}
 				ui.Row().Style(s.Of(
-					s.Padding(2, 6), s.Radius(6), s.Cursor(s.CursorPointer), s.Hover(s.Background(colCard)),
+					s.Padding(4, 9), s.Radius(999), s.Cursor(s.CursorPointer),
+					ui.Animate(softMotion),
+					s.Hover(s.Background(colBg)),
 				)).OnClick(a.clearSearchHistory).Children(func() {
 					ui.Text(T("清空历史")).Style(s.Of(s.FontSize(12), s.TextColor(colMuted)))
 				})
@@ -173,11 +191,14 @@ func (a *App) searchHistorySection() {
 				for _, term := range hist {
 					h := term
 					ui.Row().Style(s.Of(
-						s.MinHeight(28), s.Padding(0, 4, 0, 10), s.Radius(999),
-						s.Background(colRaise), s.Gap(4), s.Align(s.Center), s.NoShrink(true),
+						s.MinHeight(30), s.Padding(0, 4, 0, 11), s.Radius(999),
+						s.Background(colBg), s.BorderWidth(1), s.BorderColor(colLine),
+						s.Gap(4), s.Align(s.Center), s.NoShrink(true),
+						ui.Animate(softMotion),
+						s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
 					)).Children(func() {
 						ui.Row().Style(s.Of(
-							s.Padding(0, 4), s.Align(s.Center), s.Cursor(s.CursorPointer),
+							s.Padding(0, 5), s.Align(s.Center), s.Cursor(s.CursorPointer),
 						)).OnClick(func() { a.searchTerm(h) }).Children(func() {
 							ui.Text(h).Style(s.Of(
 								s.FontSize(12.5), s.TextColor(colText), s.MaxLines(1), s.MaxWidth(220),
@@ -185,7 +206,9 @@ func (a *App) searchHistorySection() {
 						})
 						ui.Row().Style(s.Of(
 							s.Width(20), s.Height(20), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
-							s.Cursor(s.CursorPointer), s.Hover(s.Background(colLine)),
+							s.Cursor(s.CursorPointer),
+							ui.Animate(softMotion),
+							s.Hover(s.Background(colLine)),
 						)).OnClick(func() { a.removeSearchHistory(h) }).Children(func() {
 							ui.Icon(icClose).Style(s.Of(s.Width(11), s.Height(11), s.TextColor(colMuted)))
 						})

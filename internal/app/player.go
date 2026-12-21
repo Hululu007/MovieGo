@@ -231,6 +231,9 @@ func (a *App) playerChrome() {
 			ui.Row().DragWindow().Style(s.Of(
 				s.Width(s.Fill), s.Padding(14, 22), s.Gap(12), s.Align(s.Center),
 				ui.GradientFill(ui.LinearGradient{From: s.RGBA(0, 0, 0, 0.78), To: s.Transparent, Angle: 180}),
+				ui.Animate(softMotion),
+				s.Enter(s.Opacity(0), s.Y(-10)),
+				s.Exit(s.Opacity(0), s.Y(-10)),
 			)).Children(func() {
 				roundIconButton(icBack, T("返回详情"), a.closePlayer)
 				ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(2))).Children(func() {
@@ -240,7 +243,7 @@ func (a *App) playerChrome() {
 							return ""
 						}
 						return sess.Vod.Name
-					}).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(inkWhite), s.MaxLines(1)))
+					}).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(inkWhite), s.MaxLines(1)))
 					ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center), s.MinWidth(0))).Children(func() {
 						ui.Text(func() string {
 							sess := a.playerInfo.Get()
@@ -265,7 +268,7 @@ func (a *App) playerChrome() {
 								return resolutionLabel(st.VideoWidth, st.VideoHeight)
 							}).Style(s.Of(
 								s.FontSize(11), s.FontWeight(s.Semibold), s.TextColor(s.RGBA(255, 255, 255, 0.92)),
-								s.Background(s.RGBA(255, 255, 255, 0.16)), s.Padding(2, 7), s.Radius(5),
+								s.Background(s.RGBA(255, 255, 255, 0.16)), s.Padding(2, 8), s.Radius(999),
 								s.NoWrap(true), s.NoShrink(true),
 							))
 						})
@@ -289,8 +292,16 @@ func (a *App) playerChrome() {
 		// Loading
 		ui.Show(func() bool { return a.playerLoading.Get() && a.playerErr.Get() == "" }, func() {
 			ui.Column().Style(playerCenterOverlay).Children(func() {
-				ui.Spinner().Style(s.Of(s.Width(30), s.Height(30), s.TextColor(ovForeground)))
-				ui.Text(T("正在解析播放地址…")).Style(s.Of(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 0.82))))
+				ui.Row().Style(s.Of(
+					s.Padding(14, 22), s.Gap(12), s.Align(s.Center), s.Radius(999),
+					s.Background(s.RGBA(18, 20, 28, 0.78)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
+					s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: s.RGBA(0, 0, 0, 0.45)}),
+					ui.Animate(softMotion),
+					s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.96)),
+				)).Children(func() {
+					ui.Spinner().Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovForeground)))
+					ui.Text(T("正在解析播放地址…")).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(s.RGBA(255, 255, 255, 0.9))))
+				})
 			})
 		})
 
@@ -298,36 +309,45 @@ func (a *App) playerChrome() {
 		ui.Show(func() bool { return a.playerErr.Get() != "" }, func() {
 			ui.Column().Style(playerCenterOverlay).Children(func() {
 				ui.Column().Style(s.Of(
-					s.Width(460), s.MaxWidth(460), s.Padding(24), s.Gap(12), s.Align(s.Center), s.Radius(18),
+					s.Width(460), s.MaxWidth(460), s.Padding(26), s.Gap(12), s.Align(s.Center), s.Radius(20),
 					s.Background(ovPanel), s.BorderWidth(1), s.BorderColor(ovLine),
+					s.Shadow(s.BoxShadow{Y: 18, Blur: 48, Color: s.RGBA(0, 0, 0, 0.5)}),
+					ui.Animate(cardMotion),
+					s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.97)),
 				)).Children(func() {
 					ui.Box().Style(s.Of(
-						s.Width(46), s.Height(46), s.Radius(14), s.Background(ovFill),
+						s.Width(52), s.Height(52), s.Radius(16), s.Background(ovFill),
 						s.Align(s.Center), s.Justify(s.Center),
 					)).Children(func() {
-						ui.Icon(icInfo).Style(s.Of(s.Width(22), s.Height(22), s.TextColor(colRed)))
+						ui.Icon(icInfo).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colRed)))
 					})
-					ui.Text(T("无法播放")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(ovForeground)))
-					ui.Text(func() string { return a.playerErr.Get() }).Style(s.Of(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 0.7)), s.LineHeight(1.6), s.TextAlign(s.Center)))
-					ui.Row().Style(s.Of(s.Gap(10), s.MarginTop(4))).Children(func() {
+					ui.Text(T("无法播放")).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(ovForeground)))
+					ui.Text(func() string { return a.playerErr.Get() }).Style(s.Of(s.FontSize(13), s.TextColor(s.RGBA(255, 255, 255, 0.72)), s.LineHeight(1.6), s.TextAlign(s.Center)))
+					ui.Row().Style(s.Of(s.Gap(10), s.MarginTop(6))).Children(func() {
 						ui.Button("").Label(T("重试")).Style(s.Of(
-							s.Height(38), s.PaddingX(18), s.Radius(10), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
-							s.Background(ovForeground), s.BorderWidth(0), s.Hover(s.Background(inkWhite)),
+							s.Height(40), s.PaddingX(20), s.Radius(999), s.Gap(7), s.Align(s.Center), s.Cursor(s.CursorPointer),
+							s.Background(ovForeground), s.BorderWidth(0), s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.35)}),
+							ui.Animate(softMotion),
+							s.Hover(s.Background(inkWhite), s.Y(-1), s.Scale(1.03)),
 						)).OnClick(a.retryPlay).Children(func() {
 							ui.Icon(icRefresh).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(ovInk)))
 							ui.Text(T("重试")).Style(s.Of(s.FontSize(13), s.FontWeight(s.Semibold), s.TextColor(ovInk), s.NoWrap(true)))
 						})
 						ui.Show(func() bool { return a.hasBackupLine() }, func() {
 							ui.Button(T("切换线路")).Style(s.Of(
-								s.Height(38), s.PaddingX(18), s.Radius(10), s.FontSize(13), s.FontWeight(s.Medium),
+								s.Height(40), s.PaddingX(20), s.Radius(999), s.FontSize(13), s.FontWeight(s.Medium),
 								s.Cursor(s.CursorPointer), s.Background(s.RGBA(255, 255, 255, 0.12)), s.TextColor(ovForeground),
-								s.BorderWidth(0), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22))),
+								s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.16)),
+								ui.Animate(softMotion),
+								s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22)), s.Y(-1)),
 							)).OnClick(a.switchLineFromError)
 						})
 						ui.Button(T("返回详情")).Style(s.Of(
-							s.Height(38), s.PaddingX(18), s.Radius(10), s.FontSize(13), s.FontWeight(s.Medium),
+							s.Height(40), s.PaddingX(20), s.Radius(999), s.FontSize(13), s.FontWeight(s.Medium),
 							s.Cursor(s.CursorPointer), s.Background(s.RGBA(255, 255, 255, 0.12)), s.TextColor(ovForeground),
-							s.BorderWidth(0), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22))),
+							s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.16)),
+							ui.Animate(softMotion),
+							s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22)), s.Y(-1)),
 						)).OnClick(a.closePlayer)
 					})
 				})
@@ -346,26 +366,40 @@ func (a *App) playerChrome() {
 			return st.Buffering || st.State == mpv.StateLoading
 		}, func() {
 			ui.Column().Style(playerCenterOverlay).Children(func() {
-				ui.Spinner().Style(s.Of(s.Width(28), s.Height(28), s.TextColor(ovForeground)))
-				ui.Text(func() string {
-					st := a.pStatus.Get()
-					parts := []string{T("缓冲中…")}
-					if st.Speed > 0 {
-						parts = append(parts, formatBytes(st.Speed)+"/s")
-					}
-					if st.CacheDuration > 0 {
-						parts = append(parts, fmt.Sprintf(T("已缓冲 %.0f 秒"), st.CacheDuration))
-					}
-					return strings.Join(parts, " · ")
-				}).Style(s.Of(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.86)), s.FontWeight(s.Medium)))
+				ui.Row().Style(s.Of(
+					s.Padding(12, 20), s.Gap(10), s.Align(s.Center), s.Radius(999),
+					s.Background(s.RGBA(18, 20, 28, 0.78)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
+					s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: s.RGBA(0, 0, 0, 0.45)}),
+					ui.Animate(softMotion),
+					s.Enter(s.Opacity(0), s.Y(8)),
+				)).Children(func() {
+					ui.Spinner().Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
+					ui.Text(func() string {
+						st := a.pStatus.Get()
+						parts := []string{T("缓冲中…")}
+						if st.Speed > 0 {
+							parts = append(parts, formatBytes(st.Speed)+"/s")
+						}
+						if st.CacheDuration > 0 {
+							parts = append(parts, fmt.Sprintf(T("已缓冲 %.0f 秒"), st.CacheDuration))
+						}
+						return strings.Join(parts, " · ")
+					}).Style(s.Of(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.9)), s.FontWeight(s.Medium)))
+				})
 			})
 		})
 
 		// Bottom controls
 		ui.Show(func() bool { return a.playerChromeShown() && a.player.Get() != nil && a.playerErr.Get() == "" }, func() {
-			if p := a.player.Peek(); p != nil {
-				a.playerControls(p)
-			}
+			ui.Column().Style(s.Of(
+				ui.Animate(softMotion),
+				s.Enter(s.Opacity(0), s.Y(10)),
+				s.Exit(s.Opacity(0), s.Y(10)),
+			)).Children(func() {
+				if p := a.player.Peek(); p != nil {
+					a.playerControls(p)
+				}
+			})
 		})
 	})
 }
@@ -379,9 +413,10 @@ type seekDragState struct {
 
 func playerPanelButton(label string, onClick func()) {
 	ui.Button(label).Style(s.Of(
-		s.Padding(5, 10), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true),
+		s.Padding(6, 12), s.Radius(999), s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true),
 		s.Cursor(s.CursorPointer), s.Background(s.RGBA(255, 255, 255, 0.12)), s.TextColor(inkWhite),
-		s.BorderWidth(0), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22))),
+		s.BorderWidth(0), ui.Animate(softMotion),
+		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22)), s.Scale(1.03)),
 	)).OnClick(onClick)
 }
 
@@ -653,29 +688,34 @@ func playerTrackButton(label string, active bool, onClick func()) {
 		hover = inkWhite
 	}
 	ui.Button(label).Style(s.Of(
-		s.Padding(5, 10), s.Radius(8), s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true),
+		s.Padding(6, 12), s.Radius(999), s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true),
 		s.Cursor(s.CursorPointer), s.BorderWidth(0), s.Background(bg), s.TextColor(fg),
-		s.Hover(s.Background(hover)),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(hover), s.Scale(1.03)),
 	)).OnClick(onClick)
 }
 
 func playerToggleButtonStyle(active func() bool) s.Attr {
 	return s.Of(
-		s.MinWidth(54), s.Padding(6, 10), s.Radius(9), s.FontSize(12.5), s.FontWeight(s.Medium),
+		s.MinWidth(56), s.Height(34), s.PaddingX(12), s.Radius(999), s.FontSize(12.5), s.FontWeight(s.Medium),
 		s.NoWrap(true), s.Cursor(s.CursorPointer), s.TextColor(inkWhite), s.BorderWidth(0),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active() {
-				return s.Of(s.Background(s.RGBA(255, 255, 255, 0.24)))
+				return s.Of(s.Background(s.RGBA(255, 255, 255, 0.24)), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.3))))
 			}
-			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.14))))
+			return s.Of(s.Background(s.RGBA(255, 255, 255, 0.04)), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.16)), s.Scale(1.03)))
 		}),
 	)
 }
 
 func trackPanelStyle() s.Attr {
 	return s.Of(
-		s.AlignSelf(s.Start), s.Gap(8), s.Padding(10, 12), s.Radius(12), s.MaxWidth(760),
+		s.AlignSelf(s.Start), s.Gap(8), s.Padding(12, 14), s.Radius(14), s.MaxWidth(760),
 		s.Background(s.RGBA(18, 20, 28, 0.94)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
+		s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Color: s.RGBA(0, 0, 0, 0.45)}),
+		ui.Animate(softMotion),
+		s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.98)),
 	)
 }
 
@@ -740,8 +780,11 @@ func (a *App) playerControls(p *mpv.Player) {
 	)).Children(func() {
 		ui.Show(func() bool { return a.introOpen.Get() }, func() {
 			ui.Row().Style(s.Of(
-				s.AlignSelf(s.Start), s.Gap(8), s.Align(s.Center), s.Padding(10, 12), s.Radius(12),
+				s.AlignSelf(s.Start), s.Gap(8), s.Align(s.Center), s.Padding(10, 12), s.Radius(14),
 				s.Background(s.RGBA(18, 20, 28, 0.94)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.14)),
+				s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Color: s.RGBA(0, 0, 0, 0.45)}),
+				ui.Animate(softMotion),
+				s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.98)),
 			)).Children(func() {
 				ui.Text(func() string {
 					if end := a.introEnd.Get(); end > 0 {
@@ -790,9 +833,11 @@ func (a *App) playerControls(p *mpv.Player) {
 				}
 				return T("播放")
 			}).Style(s.Of(
-				s.Width(46), s.Height(46), s.Padding(0), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
+				s.Width(48), s.Height(48), s.Padding(0), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
 				s.Cursor(s.CursorPointer), s.Background(ovForeground), s.BorderWidth(0),
-				s.Hover(s.Background(inkWhite)),
+				s.Shadow(s.BoxShadow{Y: 4, Blur: 16, Color: s.RGBA(0, 0, 0, 0.4)}),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(inkWhite), s.Scale(1.06)),
 			)).OnClick(a.togglePlay).Children(func() {
 				ui.Icon(func() *ui.SVG {
 					if playerPlaying(a.pStatus.Get()) {
@@ -818,13 +863,14 @@ func (a *App) playerControls(p *mpv.Player) {
 
 			ui.Show(func() bool { return !a.isLivePlayback() }, func() {
 				ui.Button(T("片头")).Label(T("设置片头")).Style(s.Of(
-					s.MinWidth(54), s.Padding(6, 10), s.Radius(9), s.FontSize(12.5), s.FontWeight(s.Medium),
+					s.MinWidth(56), s.Height(34), s.PaddingX(12), s.Radius(999), s.FontSize(12.5), s.FontWeight(s.Medium),
 					s.NoWrap(true), s.Cursor(s.CursorPointer), s.TextColor(inkWhite), s.BorderWidth(0),
+					ui.Animate(softMotion),
 					s.Dynamic(func() s.Attr {
 						if a.introEnd.Get() > 0 || a.introOpen.Get() {
-							return s.Of(s.Background(s.RGBA(255, 255, 255, 0.24)))
+							return s.Of(s.Background(s.RGBA(255, 255, 255, 0.24)), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.3))))
 						}
-						return s.Of(s.Background(s.Transparent), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.14))))
+						return s.Of(s.Background(s.RGBA(255, 255, 255, 0.04)), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.16)), s.Scale(1.03)))
 					}),
 				)).OnClick(func() {
 					open := !a.introOpen.Peek()
@@ -946,8 +992,8 @@ func (a *App) seekControl(p *mpv.Player, seekPos *ui.Signal[float64], drag *seek
 		}
 	})
 	bar.Draw(func(pt *ui.Painter, r ui.Rect) {
-		const th = float32(4)
-		knob := float32(12)
+		const th = float32(5)
+		knob := float32(13)
 		x0 := r.X + 7
 		w := r.W - 14
 		if w <= 0 {

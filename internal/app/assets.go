@@ -86,10 +86,19 @@ func catLoader(name string, size float32) {
 	ui.Spinner().Style(s.Of(s.Width(26), s.Height(26), s.TextColor(colInk)))
 }
 
-// catLoadingBlock is a page's loading state: a cat animation over its label.
+// catLoadingBlock is a page's loading state: a cat animation over its label
+// inside the same soft card the empty and error states use.
 func catLoadingBlock(name, label string) {
-	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Padding(40))).Children(func() {
-		catLoader(name, 108)
-		ui.Text(label).Style(s.Of(s.FontSize(13), s.TextColor(colMuted)))
+	ui.Column().Style(s.Of(s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(40))).Children(func() {
+		ui.Column().Style(s.Of(
+			s.Padding(26, 38, 28, 38), s.Gap(10), s.Align(s.Center), s.Radius(20),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		)).Children(func() {
+			catLoader(name, 104)
+			ui.Text(label).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colMuted)))
+		})
 	})
 }

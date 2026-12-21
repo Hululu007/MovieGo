@@ -10,6 +10,7 @@ import (
 	mpv "github.com/arixbit/mygo-player"
 	"github.com/egoist/mygo/ui"
 
+	"moviego/internal/doubanmeta"
 	"moviego/internal/moviego"
 	"moviego/internal/store"
 )
@@ -162,6 +163,23 @@ func TestPreviewScreens(t *testing.T) {
 	a.route.Set(routeHome)
 	writePNG(t, dir, "01-home", a, 1420, 900)
 
+	// Home with the billboard and rails filled in
+	hf := demoApp(t)
+	hf.heroItems.Set([]doubanmeta.Subject{
+		{ID: "1292052", Title: "星海彼岸", Year: "2026", Rating: 9.1, HasRating: true, Note: "科幻 · 冒险"},
+		{ID: "1291546", Title: "长夜将明", Year: "2025", Rating: 8.6, HasRating: true, Note: "悬疑 · 剧情"},
+	})
+	hf.hotMovies.Set([]doubanmeta.Subject{
+		{Title: "星海彼岸", Year: "2026", Rating: 8.9, HasRating: true},
+		{Title: "长夜将明", Year: "2025", Rating: 8.4, HasRating: true},
+		{Title: "风起长安", Year: "2026", Rating: 8.1, HasRating: true},
+		{Title: "夏日回声", Year: "2025", Rating: 9.1, HasRating: true},
+		{Title: "无名之辈 2", Year: "2026", Rating: 7.6, HasRating: true},
+		{Title: "深蓝之下", Year: "2025", Rating: 9.3, HasRating: true},
+	})
+	hf.route.Set(routeHome)
+	writePNG(t, dir, "01b-home-feeds", hf, 1420, 900)
+
 	// Home loading
 	a.homeLoading.Set(true)
 	a.setCards(nil)
@@ -222,6 +240,42 @@ func TestPreviewScreens(t *testing.T) {
 	cat := demoApp(t)
 	cat.route.Set(routeCatalog)
 	writePNG(t, dir, "10b-catalog", cat, 1420, 900)
+
+	// Live
+	lv := demoApp(t)
+	lv.liveState.Set(&liveViewState{
+		Channels: []moviego.LiveChannel{
+			{Name: "CCTV-1 综合", Group: "央视频道", URL: "https://example.com/1.m3u8"},
+			{Name: "CCTV-5 体育", Group: "央视频道", URL: "https://example.com/5.m3u8"},
+			{Name: "湖南卫视", Group: "卫视频道", URL: "https://example.com/hn.m3u8"},
+			{Name: "浙江卫视", Group: "卫视频道", URL: "https://example.com/zj.m3u8"},
+			{Name: "东方卫视", Group: "卫视频道", URL: "https://example.com/df.m3u8"},
+			{Name: "北京新闻", Group: "地方频道", URL: "https://example.com/bj.m3u8"},
+			{Name: "上海纪实", Group: "地方频道", URL: "https://example.com/sh.m3u8"},
+		},
+		Groups: []string{"央视频道", "卫视频道", "地方频道"},
+	})
+	lv.route.Set(routeLive)
+	writePNG(t, dir, "10c-live", lv, 1420, 900)
+
+	// Folder
+	fd := demoApp(t)
+	fd.folder.Set(&folderState{
+		SiteKey: "demo1", SiteName: "银河影院",
+		Path:  []moviego.VodItem{{Name: "云盘合集"}},
+		Items: demoItems(), Page: 1, PageCount: 3, Total: 48,
+	})
+	fd.prevRoute.Set(routeCatalog)
+	fd.route.Set(routeFolder)
+	writePNG(t, dir, "10d-folder", fd, 1420, 900)
+
+	// Catalog loading
+	cl := demoApp(t)
+	cl.homeLoading.Set(true)
+	cl.setCards(nil)
+	cl.cats.Set(nil)
+	cl.route.Set(routeCatalog)
+	writePNG(t, dir, "10e-catalog-loading", cl, 1420, 900)
 
 	// Config sources section inside settings
 	g := demoApp(t)
@@ -311,4 +365,36 @@ func TestPreviewScreens(t *testing.T) {
 	prefEn.language.Set("en")
 	prefEn.openSettings(0)
 	writePNG(t, dir, "22-preferences-general-en", prefEn, 1420, 900)
+
+	// Dark pages
+	darkCat := demoApp(t)
+	darkCat.appearance.Set(2)
+	darkCat.route.Set(routeCatalog)
+	writePNG(t, dir, "23-dark-catalog", darkCat, 1420, 900)
+
+	darkMine := demoApp(t)
+	darkMine.appearance.Set(2)
+	darkMine.route.Set(routeMine)
+	writePNG(t, dir, "24-dark-mine", darkMine, 1420, 900)
+
+	darkLive := demoApp(t)
+	darkLive.appearance.Set(2)
+	darkLive.liveState.Set(&liveViewState{
+		Channels: []moviego.LiveChannel{
+			{Name: "CCTV-1 综合", Group: "央视频道", URL: "https://example.com/1.m3u8"},
+			{Name: "CCTV-5 体育", Group: "央视频道", URL: "https://example.com/5.m3u8"},
+			{Name: "湖南卫视", Group: "卫视频道", URL: "https://example.com/hn.m3u8"},
+			{Name: "浙江卫视", Group: "卫视频道", URL: "https://example.com/zj.m3u8"},
+		},
+		Groups: []string{"央视频道", "卫视频道"},
+	})
+	darkLive.route.Set(routeLive)
+	writePNG(t, dir, "25-dark-live", darkLive, 1420, 900)
+
+	darkDetail := demoApp(t)
+	darkDetail.appearance.Set(2)
+	darkDetail.detail.Set(demoDetail())
+	darkDetail.prevRoute.Set(routeHome)
+	darkDetail.route.Set(routeDetail)
+	writePNG(t, dir, "26-dark-detail", darkDetail, 1420, 900)
 }

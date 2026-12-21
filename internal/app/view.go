@@ -200,6 +200,7 @@ func (a *App) topNav() {
 	ui.Row().DragWindow().Style(s.Of(
 		s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(navHeight),
 		s.PaddingX(16), s.Gap(12), s.Align(s.Center), s.ZIndex(5),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if a.navOnHero() {
 				return s.Of(ui.GradientFill(ui.LinearGradient{
@@ -285,20 +286,38 @@ func (a *App) navTab(label, target string) {
 		return route == target
 	}
 	ui.Column().Style(s.Of(
-		s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center), s.PaddingBottom(10), s.Gap(8),
+		s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center), s.PaddingBottom(10), s.Gap(7),
 		s.PaddingX(12), s.Cursor(s.CursorPointer),
+		ui.Animate(softMotion),
 	)).OnClick(func() { a.navigate(target) }).Children(func() {
 		ui.Text(label).Style(s.Of(
-			s.FontSize(14), s.FontWeight(s.Medium), s.NoWrap(true),
+			s.FontSize(14), s.NoWrap(true),
+			ui.Animate(softMotion),
+			s.FontWeight(func() style.Weight {
+				if active() {
+					return style.Semibold
+				}
+				return style.Medium
+			}),
 			s.TextColor(func() style.Color {
 				if a.navOnHero() {
 					return ovForeground
 				}
-				return colText
+				if active() {
+					return colText
+				}
+				return colMuted
+			}),
+			s.Dynamic(func() s.Attr {
+				if a.navOnHero() {
+					return s.Of(s.Hover(s.TextColor(ovForeground)))
+				}
+				return s.Of(s.Hover(s.TextColor(colText)))
 			}),
 		))
 		ui.Box().Style(s.Of(
-			s.Width(20), s.Height(2), s.Radius(2),
+			s.Width(20), s.Height(3), s.Radius(999),
+			ui.Animate(softMotion),
 			s.Background(func() style.Color {
 				if !active() {
 					return s.Transparent
@@ -314,13 +333,18 @@ func (a *App) navTab(label, target string) {
 
 func (a *App) navSearch() {
 	row := ui.Row().Style(s.Of(
-		s.Width(420), s.MaxWidth(420), s.Height(32), s.Radius(999), s.BorderWidth(1),
+		s.Width(420), s.MaxWidth(420), s.Height(34), s.Radius(999), s.BorderWidth(1),
 		s.Align(s.Center),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if a.navOnHero() {
-				return s.Of(s.Background(ovFill), s.BorderColor(ovLine))
+				return s.Of(s.Background(ovFill), s.BorderColor(ovLine), s.Hover(s.Background(ovFillHover)))
 			}
-			return s.Of(s.Background(colCard), s.BorderColor(colCtl))
+			if a.showSearchPanel.Get() {
+				return s.Of(s.Background(colPanel), s.BorderColor(colLineHi))
+			}
+			return s.Of(s.Background(colPanel), s.BorderColor(colLine), s.Hover(s.BorderColor(colLineHi)))
 		}),
 	)).OnClick(func() {
 		a.showSearchPanel.Set(true)
@@ -462,20 +486,28 @@ func (a *App) navIconButton[V ui.SVGValue](icon V, label string, onClick func())
 	ui.Button("").Label(label).Style(s.Of(
 		s.Width(36), s.Height(36), s.Padding(0), s.Radius(999), s.BorderWidth(0),
 		s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if a.navOnHero() {
-				return s.Of(s.Background(ovFill), s.Hover(s.Background(ovFillHover)))
+				return s.Of(s.Background(ovFill), s.Hover(s.Background(ovFillHover), s.Scale(1.06)))
 			}
-			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(colRaise)))
+			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(colCard), s.Scale(1.06)))
 		}),
 	)).OnClick(onClick).Children(func() {
 		ui.Icon(icon).Style(s.Of(
 			s.Width(18), s.Height(18),
+			ui.Animate(softMotion),
 			s.TextColor(func() style.Color {
 				if a.navOnHero() {
 					return ovForeground
 				}
 				return colMuted
+			}),
+			s.Dynamic(func() s.Attr {
+				if a.navOnHero() {
+					return s.Of(s.Hover(s.TextColor(ovForeground)))
+				}
+				return s.Of(s.Hover(s.TextColor(colText)))
 			}),
 		))
 	})
@@ -510,12 +542,13 @@ func (a *App) searchFromNav() {
 func (a *App) sitePickerDialog() {
 	ui.Dialog(a.showSitePicker, func(panel ui.Element) {
 		panel.Label(T("选择站点")).Style(s.Of(
-			s.Width(540), s.MaxWidth(540), s.Padding(18), s.Gap(12),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(16),
+			s.Width(560), s.MaxWidth(560), s.Padding(20), s.Gap(14),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(20),
+			s.Shadow(s.BoxShadow{Y: 20, Blur: 56, Color: colShadow}),
 		))
 		ui.Row().Style(s.Of(s.Align(s.Center), s.Gap(10))).Children(func() {
-			ui.Column().Style(s.Of(s.Grow(1), s.Gap(2))).Children(func() {
-				ui.Text(T("选择站点")).Style(s.Of(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(colText)))
+			ui.Column().Style(s.Of(s.Grow(1), s.Gap(3))).Children(func() {
+				ui.Text(T("选择站点")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
 				ui.Text(func() string {
 					keyword := strings.ToLower(strings.TrimSpace(a.siteFilter.Get()))
 					total := len(a.sites.Get())
@@ -529,11 +562,14 @@ func (a *App) sitePickerDialog() {
 						}
 					}
 					return fmt.Sprintf(T("匹配 %d / %d 个站点"), n, total)
-				}).Style(s.Of(s.FontSize(12), s.TextColor(colMuted)))
+				}).Style(s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colMuted))).ContentTransition(textMotion)
 			})
 			iconButton(icClose, T("关闭"), func() { a.showSitePicker.Set(false) })
 		})
-		ui.TextInput(a.siteFilter).Placeholder(T("输入站点名称或关键字筛选…")).Label(T("筛选站点")).Style(s.Of(s.Width(s.Fill)))
+		ui.TextInput(a.siteFilter).Placeholder(T("输入站点名称或关键字筛选…")).Label(T("筛选站点")).Style(s.Of(
+			s.Width(s.Fill), s.Height(38), s.Radius(12), s.Background(colBg),
+			s.BorderWidth(1), s.BorderColor(colLine), s.FontSize(13),
+		))
 
 		filtered := ui.NewMemoFunc(func() []moviego.Site {
 			keyword := strings.ToLower(strings.TrimSpace(a.siteFilter.Get()))
@@ -573,20 +609,27 @@ func (a *App) sitePickerDialog() {
 
 func (a *App) sitePickerRow(site moviego.Site) {
 	active := a.siteKey.Peek() == site.Key
-	bg := s.Background(colBg)
-	border := s.BorderColor(colLine)
-	if active {
-		bg = s.Background(colWash)
-		border = s.BorderColor(colInk)
-	}
 	ui.Row().Style(s.Of(
-		s.Gap(12), s.Align(s.Center), s.Padding(9, 12), s.Radius(11), s.BorderWidth(1),
-		bg, border, s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
+		s.Gap(12), s.Align(s.Center), s.Padding(10, 12), s.Radius(14), s.BorderWidth(1),
+		s.Cursor(s.CursorPointer),
+		ui.Animate(softMotion),
+		s.Dynamic(func() s.Attr {
+			if active {
+				return s.Of(
+					s.Background(colWash), s.BorderColor(colSelect),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(colWash)),
+				)
+			}
+			return s.Of(
+				s.Background(s.Transparent), s.BorderColor(s.Transparent),
+				s.Hover(s.Background(colBg), s.BorderColor(colLine)),
+			)
+		}),
 	)).OnClick(func() { a.pickSite(site) }).Children(func() {
 		ui.Column().Style(s.Of(s.Grow(1), s.Gap(2), s.MinWidth(0))).Children(func() {
-			ui.Text(site.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
-			ui.Text(site.Key).Style(s.Of(s.FontSize(11), s.TextColor(colFaint), s.MaxLines(1)))
+			ui.Text(site.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
+			ui.Text(site.Key).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MaxLines(1)))
 		})
 		if site.SupportsSearch() {
 			badge(T("可搜索"), colWash, colGreen)
@@ -600,13 +643,14 @@ func (a *App) sitePickerRow(site moviego.Site) {
 func (a *App) depotDialog() {
 	ui.Dialog(a.showDepot, func(panel ui.Element) {
 		panel.Label(T("选择仓库")).Style(s.Of(
-			s.Width(640), s.MaxWidth(640), s.Padding(20), s.Gap(14),
-			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(16),
+			s.Width(660), s.MaxWidth(660), s.Padding(22), s.Gap(14),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Radius(20),
+			s.Shadow(s.BoxShadow{Y: 20, Blur: 56, Color: colShadow}),
 		))
 		ui.Row().Style(s.Of(s.Align(s.Center), s.Gap(10))).Children(func() {
-			ui.Column().Style(s.Of(s.Grow(1), s.Gap(2))).Children(func() {
-				ui.Text(T("选择仓库")).Style(s.Of(s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(colText)))
-				ui.Text(T("这是一个多仓配置，请选择要导入的仓库")).Style(s.Of(s.FontSize(12), s.TextColor(colMuted)))
+			ui.Column().Style(s.Of(s.Grow(1), s.Gap(3))).Children(func() {
+				ui.Text(T("选择仓库")).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText)))
+				ui.Text(T("这是一个多仓配置，请选择要导入的仓库")).Style(s.Of(s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colMuted)))
 			})
 			iconButton(icClose, T("关闭"), a.closeDepot)
 		})
@@ -620,17 +664,24 @@ func (a *App) depotDialog() {
 			ui.Text(func() string { return a.depotError.Get() }).Style(s.Of(s.FontSize(12.5), s.TextColor(colRed), s.LineHeight(1.5)))
 		})
 		ui.ScrollView().Style(s.Of(s.Height(360), s.Gap(6), s.PaddingRight(4))).Scrollbars(false).Children(func() {
-			ui.Column().Style(s.Of(s.Gap(6))).Children(func() {
+			ui.Column().Style(s.Of(s.Gap(8))).Children(func() {
 				ui.For(a.depotEntries, func(e moviego.DepotEntry) string { return e.URL }, func(e moviego.DepotEntry) {
 					entry := e
 					ui.Column().Style(s.Of(
-						s.Padding(11, 13), s.Gap(3), s.Radius(11), s.Background(colBg),
+						s.Padding(12, 14), s.Gap(4), s.Radius(14), s.Background(colBg),
 						s.BorderWidth(1), s.BorderColor(colLine), s.Cursor(s.CursorPointer),
-						s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
+						ui.Animate(cardMotion),
+						s.Enter(s.Opacity(0), s.Y(8), s.Scale(0.98)),
+						s.Hover(s.Y(-2), s.Scale(1.006), s.Background(colPanel), s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 8, Blur: 22, Color: colShadow})),
 					)).OnClick(func() { a.chooseDepot(entry) }).Children(func() {
-						ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center))).Children(func() {
-							ui.Icon(icFolder).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colInk)))
-							ui.Text(entry.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
+						ui.Row().Style(s.Of(s.Gap(9), s.Align(s.Center))).Children(func() {
+							ui.Box().Style(s.Of(
+								s.Width(28), s.Height(28), s.Radius(9), s.Background(colWash),
+								s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+							)).Children(func() {
+								ui.Icon(icFolder).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colInk)))
+							})
+							ui.Text(entry.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 						})
 						if entry.Note != "" {
 							ui.Text(entry.Note).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.MaxLines(2)))

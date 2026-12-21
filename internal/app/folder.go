@@ -205,9 +205,25 @@ func (a *App) folderItemClick(item moviego.VodItem) {
 }
 
 func (a *App) folderPage() {
-	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Children(func() {
-		ui.Row().Style(s.Of(s.Padding(22, 28, 12, 28), s.Gap(12), s.Align(s.Center))).Children(func() {
-			ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {
+	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Draw(a.drawSearchAurora).Children(func() {
+		ui.Row().Style(s.Of(s.Padding(20, 36, 14, 36), s.Gap(12), s.Align(s.End))).Children(func() {
+			ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(4))).Children(func() {
+				ui.Text(func() string {
+					st := a.folder.Get()
+					if st == nil {
+						return ""
+					}
+					n := len(st.Items)
+					if st.Total > n {
+						return fmt.Sprintf(T("%s · 已显示 %d / 共 %d 项"), st.SiteName, n, st.Total)
+					}
+					if n == 0 {
+						return st.SiteName
+					}
+					return fmt.Sprintf(T("%s · 共 %d 项"), st.SiteName, n)
+				}).Style(s.Of(
+					s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colMuted), s.MaxLines(1),
+				)).ContentTransition(textMotion)
 				ui.Text(func() string {
 					st := a.folder.Get()
 					if st == nil || len(st.Path) == 0 {
@@ -223,21 +239,9 @@ func (a *App) folderPage() {
 						return T("目录")
 					}
 					return strings.Join(names, " / ")
-				}).Style(s.Of(s.FontSize(24), s.FontWeight(s.Bold), s.TextColor(colText), s.MaxLines(1)))
-				ui.Text(func() string {
-					st := a.folder.Get()
-					if st == nil {
-						return ""
-					}
-					n := len(st.Items)
-					if st.Total > n {
-						return fmt.Sprintf(T("%s · 已显示 %d / 共 %d 项"), st.SiteName, n, st.Total)
-					}
-					if n == 0 {
-						return st.SiteName
-					}
-					return fmt.Sprintf(T("%s · 共 %d 项"), st.SiteName, n)
-				}).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.MaxLines(1)))
+				}).Style(s.Of(
+					s.FontSize(28), s.FontWeight(s.Bold), s.TextColor(colText), s.MaxLines(1), s.LineHeight(1.2),
+				)).ContentTransition(textMotion)
 			})
 			iconButton(icRefresh, T("刷新"), a.folderRefresh)
 		})
@@ -255,13 +259,13 @@ func (a *App) folderPage() {
 					errorBlock(st.Error, T("重试"), a.folderRefresh)
 					return
 				}
-				ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(4, 28, 28, 28), s.MinWidth(0))).Scrollbars(false).Children(func() {
+				ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(4, 36, 28, 36), s.MinWidth(0))).Scrollbars(false).Children(func() {
 					ui.Column().Style(s.Of(s.Gap(18), s.MinWidth(0))).Children(func() {
 						if len(st.Items) == 0 {
 							emptyBlock(icFolder, T("此目录暂无内容"), T("可返回上一级或刷新重试"), T("刷新"), a.folderRefresh)
 						} else {
 							ui.Box().Style(s.Of(
-								s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(164))), s.Gap(18),
+								s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(168))), s.Gap(18),
 							)).Children(func() {
 								for _, item := range st.Items {
 									it := item
@@ -270,7 +274,7 @@ func (a *App) folderPage() {
 							})
 						}
 						if st.LoadingMore {
-							ui.Row().Style(s.Of(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingY(6))).Children(func() {
+							ui.Row().Style(s.Of(s.Align(s.Center), s.Justify(s.Center), s.Gap(8), s.PaddingY(8))).Children(func() {
 								ui.Spinner().Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colInk)))
 								ui.Text(T("正在加载更多…")).Style(s.Of(s.FontSize(12.5), s.TextColor(colMuted)))
 							})
@@ -279,8 +283,8 @@ func (a *App) folderPage() {
 							ui.Text(st.Error).Style(s.Of(s.FontSize(12.5), s.TextColor(colRed)))
 						}
 						if !st.LoadingMore && st.Page < st.PageCount {
-							ui.Row().Style(s.Of(s.Align(s.Center), s.Justify(s.Center), s.PaddingY(6))).Children(func() {
-								ui.Button(T("加载更多")).Style(s.Of(s.MinWidth(160), s.Cursor(s.CursorPointer))).OnClick(a.folderMore)
+							ui.Row().Style(s.Of(s.Align(s.Center), s.Justify(s.Center), s.PaddingY(8))).Children(func() {
+								ghostAction(icDown, T("加载更多")).OnClick(a.folderMore)
 							})
 						}
 					})

@@ -26,7 +26,7 @@ type liveViewState struct {
 }
 
 func (a *App) livePage() {
-	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Children(func() {
+	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Draw(a.drawSearchAurora).Children(func() {
 		a.liveHeader()
 		a.liveBody()
 	})
@@ -116,7 +116,7 @@ func (a *App) liveContent() {
 			}
 			filtered = append(filtered, ch)
 		}
-		ui.Row().Style(s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Align(s.Start), s.Padding(0, 28, 0, 28), s.Gap(18))).Children(func() {
+		ui.Row().Style(s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Align(s.Start), s.Padding(0, 36, 0, 36), s.Gap(20))).Children(func() {
 			a.liveGroupSidebar(st, counts)
 			ui.Column().Style(s.Of(s.Grow(1), s.Height(s.Fill), s.MinHeight(0), s.MinWidth(0), s.Gap(12))).Children(func() {
 				ui.Row().Style(s.Of(s.Align(s.Center), s.Gap(10))).Children(func() {
@@ -124,7 +124,14 @@ func (a *App) liveContent() {
 					ui.SearchField(a.liveQuery).
 						Placeholder(T("搜索频道")).
 						Label(T("搜索频道")).
-						Style(s.Of(s.Width(280), s.MaxWidth(280), s.NoShrink(true)))
+						Style(s.Of(
+							s.Width(300), s.MaxWidth(300), s.Height(36), s.NoShrink(true),
+							s.Radius(999), s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+							s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+							s.FontSize(13), s.Padding(0, 26, 0, 28),
+							ui.Animate(softMotion),
+							s.Hover(s.BorderColor(colLineHi)),
+						))
 				})
 				if len(filtered) == 0 {
 					ui.Column().Style(s.Of(s.Grow(1), s.MinHeight(0))).Children(func() {
@@ -153,9 +160,7 @@ func (a *App) liveContent() {
 							})
 							if len(shown) < total {
 								ui.Row().Style(s.Of(s.Justify(s.Center), s.PaddingY(6))).Children(func() {
-									ui.Button(fmt.Sprintf(T("加载更多频道（已显示 %d / %d）"), len(shown), total)).Style(s.Of(
-										s.MinWidth(240), s.Cursor(s.CursorPointer),
-									)).OnClick(func() {
+									ghostAction(nil, fmt.Sprintf(T("加载更多频道（已显示 %d / %d）"), len(shown), total)).OnClick(func() {
 										a.liveLimit.Set(limit + livePageSize)
 									})
 								})
@@ -171,8 +176,12 @@ func (a *App) liveContent() {
 // liveGroupSidebar lists all channels and every group with its channel count.
 func (a *App) liveGroupSidebar(st *liveViewState, counts map[string]int) {
 	ui.Column().Style(s.Of(
-		s.Width(176), s.Height(s.Fill), s.NoShrink(true), s.MinHeight(0), s.Padding(4, 12, 0, 0), s.Gap(4),
+		s.Width(200), s.Height(s.Fill), s.NoShrink(true), s.MinHeight(0), s.Padding(2, 0, 0, 0), s.Gap(4),
 	)).Children(func() {
+		ui.Text(T("频道分组")).Style(s.Of(
+			s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(colFaint),
+			s.Padding(4, 10, 8, 10), s.LetterSpacing(0.6),
+		))
 		ui.ScrollView().Style(s.Of(s.Grow(1), s.MinWidth(0))).Scrollbars(false).Children(func() {
 			ui.Column().Style(s.Of(s.Gap(4), s.MinWidth(0))).Children(func() {
 				liveGroupItem(T("全部频道"), len(st.Channels), st.Group == "", func() { a.setLiveGroup("") })
@@ -187,51 +196,71 @@ func (a *App) liveGroupSidebar(st *liveViewState, counts map[string]int) {
 
 func liveGroupItem(label string, count int, active bool, onClick func()) {
 	ui.Row().Style(s.Of(
-		s.Width(s.Fill), s.Height(36), s.Padding(0, 12), s.Radius(10), s.Gap(8),
+		s.Width(s.Fill), s.Height(38), s.Padding(0, 12), s.Radius(12), s.Gap(8),
 		s.Align(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+		s.BorderWidth(1),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active {
-				return s.Of(s.Background(colWash))
+				bg := colPanel
+				if isDarkPalette() {
+					bg = colCard
+				}
+				return s.Of(
+					s.Background(bg), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(bg)),
+				)
 			}
-			return s.Of(s.Background(s.Transparent), s.Hover(s.Background(colCard)))
+			return s.Of(
+				s.Background(s.Transparent), s.BorderColor(s.Transparent),
+				s.Hover(s.Background(colPanel), s.BorderColor(colLine)),
+			)
 		}),
 	)).OnClick(onClick).Children(func() {
 		ui.Text(label).Style(s.Of(
 			s.Grow(1), s.MinWidth(0), s.FontSize(13.5), s.MaxLines(1),
+			ui.Animate(softMotion),
 			s.FontWeight(func() s.Weight {
 				if active {
 					return s.Semibold
 				}
-				return s.Regular
+				return s.Medium
 			}),
 			s.TextColor(func() s.Color {
 				if active {
-					return colInk
+					return colText
 				}
 				return colMuted
 			}),
 		))
 		ui.Text(fmt.Sprintf("%d", count)).Style(s.Of(
-			s.FontSize(11.5), s.NoShrink(true),
+			s.FontSize(12), s.NoShrink(true),
+			ui.Animate(softMotion),
 			s.TextColor(func() s.Color {
 				if active {
 					return colInk
 				}
 				return colFaint
 			}),
-		))
+		)).ContentTransition(numMotion)
 	})
 }
 
 func (a *App) liveChannelCard(ch moviego.LiveChannel, lines int) {
 	ui.Row().Style(s.Of(
-		s.Padding(10, 12), s.Gap(12), s.Align(s.Center), s.Radius(12), s.MinWidth(0),
-		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine), s.Cursor(s.CursorPointer),
-		s.Hover(s.Background(colCard), s.BorderColor(colLineHi)),
+		s.Padding(10, 12), s.Gap(12), s.Align(s.Center), s.Radius(16), s.MinWidth(0),
+		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+		s.Cursor(s.CursorPointer),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		s.Hover(s.Y(-2), s.Scale(1.008), s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 12, Blur: 30, Color: colShadow})),
 	)).OnClick(func() { a.playLive(ch) }).Children(func() {
 		ui.Box().Style(s.Of(
-			s.Width(48), s.Height(48), s.Radius(11), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Width(48), s.Height(48), s.Radius(12), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
 			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Overflow(s.Clip), s.Position(s.Relative),
+			ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
 		)).Children(func() {
 			// The badge stays underneath: the logo fades in over it and a
 			// failed logo simply leaves the badge visible.
@@ -243,8 +272,8 @@ func (a *App) liveChannelCard(ch moviego.LiveChannel, lines int) {
 			}
 		})
 		ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {
-			ui.Text(ch.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
-			ui.Text(fmt.Sprintf(T("%s · %d 条线路"), ch.Group, lines)).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MaxLines(1)))
+			ui.Text(ch.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
+			ui.Text(fmt.Sprintf(T("%s · %d 条线路"), ch.Group, lines)).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
 		})
 	})
 }

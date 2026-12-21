@@ -39,14 +39,15 @@ func settingsTabItems() []string {
 func settingsGroup(children func()) {
 	ui.Column().Style(s.Of(
 		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
-		s.Radius(14), s.Overflow(s.Clip), s.Width(s.Fill),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+		s.Radius(16), s.Overflow(s.Clip), s.Width(s.Fill),
 	)).Children(children)
 }
 
 func settingsRow(title string, desc func() string, right func()) {
-	ui.Row().Style(s.Of(s.Padding(14, 16), s.Gap(16), s.Align(s.Center), s.MinWidth(0))).Children(func() {
+	ui.Row().Style(s.Of(s.Padding(15, 18), s.Gap(16), s.Align(s.Center), s.MinWidth(0))).Children(func() {
 		ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {
-			ui.Text(title).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText)))
+			ui.Text(title).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText)))
 			if desc != nil {
 				ui.Text(desc).Style(s.Of(s.FontSize(12), s.TextColor(colMuted), s.LineHeight(1.5)))
 			}
@@ -72,18 +73,23 @@ func settingsDivider() {
 func (a *App) settingsDialog() {
 	ui.Dialog(a.showSettings, func(panel ui.Element) {
 		panel.Label(T("设置")).Style(s.Of(
-			s.Width(840), s.Height(580), s.MaxWidth(900), s.MaxHeight(660),
+			s.Width(860), s.Height(600), s.MaxWidth(920), s.MaxHeight(680),
 			s.Padding(0), s.Gap(0), s.Background(colBg),
-			s.BorderWidth(1), s.BorderColor(colLine), s.Radius(16), s.Overflow(s.Clip),
+			s.BorderWidth(1), s.BorderColor(colLine), s.Radius(20), s.Overflow(s.Clip),
+			s.Shadow(s.BoxShadow{Y: 24, Blur: 64, Color: colShadow}),
 		))
 		ui.Row().Style(s.Of(fillBoth, s.MinWidth(0), s.MinHeight(0))).Children(func() {
 			a.settingsNav()
 			ui.Column().Style(s.Of(s.Grow(1), s.Height(s.Fill), s.MinWidth(0))).Children(func() {
-				ui.Row().Style(s.Of(s.Padding(18, 18, 10, 24), s.Align(s.Center), s.Gap(10))).Children(func() {
-					ui.Text(func() string { return settingsTabTitle(a.settingsTab.Get()) }).Style(s.Of(
-						s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText),
-					))
-					ui.Box().Style(s.Grow(1))
+				ui.Row().Style(s.Of(s.Padding(18, 22, 12, 26), s.Align(s.Center), s.Gap(10))).Children(func() {
+					ui.Column().Style(s.Of(s.Gap(3), s.Grow(1), s.MinWidth(0))).Children(func() {
+						ui.Text(T("偏好设置")).Style(s.Of(
+							s.FontSize(12), s.FontWeight(s.Medium), s.TextColor(colMuted), s.NoWrap(true),
+						))
+						ui.Text(func() string { return settingsTabTitle(a.settingsTab.Get()) }).Style(s.Of(
+							s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(colText), s.LineHeight(1.2),
+						)).ContentTransition(textMotion)
+					})
 					iconButton(icClose, T("关闭"), a.closeSettings)
 				})
 				ui.ScrollView().Style(s.Of(s.Grow(1), s.MinHeight(0), s.Padding(4, 24, 22, 24))).Scrollbars(false).Children(func() {
@@ -111,13 +117,13 @@ func (a *App) settingsDialog() {
 
 func (a *App) settingsNav() {
 	ui.Column().Style(s.Of(
-		s.Width(196), s.Height(s.Fill), s.Background(colPanel),
+		s.Width(208), s.Height(s.Fill), s.Background(colBg),
 		s.BorderWidth(0, 1, 0, 0), s.BorderColor(colLine),
-		s.Padding(14, 12, 14, 12), s.Gap(4),
+		s.Padding(16, 12, 16, 12), s.Gap(4),
 	)).Children(func() {
 		ui.Text(T("设置")).Style(s.Of(
-			s.FontSize(17), s.FontWeight(s.Bold), s.TextColor(colText),
-			s.Padding(4, 10, 12, 10),
+			s.FontSize(18), s.FontWeight(s.Bold), s.TextColor(colText),
+			s.Padding(4, 10, 14, 10),
 		))
 		items := settingsTabItems()
 		for i := 0; i < len(items)-1; i++ {
@@ -135,20 +141,26 @@ func (a *App) settingsNavItem(tab int, label string, icon *ui.SVG) {
 		return a.settingsTab.Get() == tab
 	}
 	ui.Row().Style(s.Of(
-		s.Gap(10), s.Align(s.Center), s.Padding(8, 10), s.Radius(9), s.Cursor(s.CursorPointer),
+		s.Gap(10), s.Align(s.Center), s.Padding(9, 11), s.Radius(12), s.Cursor(s.CursorPointer),
 		s.BorderWidth(1),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active() {
+				bg := colPanel
+				if isDarkPalette() {
+					bg = colCard
+				}
 				return s.Of(
-					s.Background(colWash),
-					s.BorderColor(colWash),
-					s.Hover(s.Background(colWash)),
+					s.Background(bg),
+					s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(bg)),
 				)
 			}
 			return s.Of(
 				s.Background(s.Transparent),
 				s.BorderColor(s.Transparent),
-				s.Hover(s.Background(colCard)),
+				s.Hover(s.Background(colPanel), s.BorderColor(colLine)),
 			)
 		}),
 	)).OnClick(func() {
@@ -156,6 +168,7 @@ func (a *App) settingsNavItem(tab int, label string, icon *ui.SVG) {
 	}).Children(func() {
 		ui.Icon(icon).Style(s.Of(
 			s.Width(16), s.Height(16),
+			ui.Animate(softMotion),
 			s.TextColor(func() s.Color {
 				if active() {
 					return colInk
@@ -164,7 +177,14 @@ func (a *App) settingsNavItem(tab int, label string, icon *ui.SVG) {
 			}),
 		))
 		ui.Text(label).Style(s.Of(
-			s.FontSize(13.5), s.FontWeight(s.Medium),
+			s.FontSize(13.5),
+			ui.Animate(softMotion),
+			s.FontWeight(func() s.Weight {
+				if active() {
+					return s.Semibold
+				}
+				return s.Medium
+			}),
 			s.TextColor(func() s.Color {
 				if active() {
 					return colText
@@ -241,18 +261,26 @@ func (a *App) settingsCachePane() {
 
 func (a *App) settingsExperimentalPane() {
 	ui.Column().Style(s.Of(
-		s.Width(s.Fill), s.MinHeight(370), s.Align(s.Center), s.Justify(s.Center), s.Gap(10),
+		s.Width(s.Fill), s.MinHeight(370), s.Align(s.Center), s.Justify(s.Center),
 	)).Children(func() {
-		ui.Box().Style(s.Of(
-			s.Width(48), s.Height(48), s.Radius(14), s.Background(colCard),
-			s.Align(s.Center), s.Justify(s.Center),
+		ui.Column().Style(s.Of(
+			s.Width(420), s.MaxWidth(420), s.Padding(30, 28), s.Gap(10), s.Align(s.Center), s.Radius(20),
+			s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 10, Blur: 32, Color: colShadow}),
+			ui.Animate(softMotion),
+			s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
 		)).Children(func() {
-			ui.Icon(icSparkles).Style(s.Of(s.Width(22), s.Height(22), s.TextColor(colInk)))
+			ui.Box().Style(s.Of(
+				s.Width(56), s.Height(56), s.Radius(18), s.Background(colWash),
+				s.Align(s.Center), s.Justify(s.Center),
+			)).Draw(a.drawSearchOrb).Children(func() {
+				ui.Icon(icSparkles).Style(s.Of(s.Width(24), s.Height(24), s.TextColor(colInk)))
+			})
+			ui.Text(T("实验性功能")).Style(s.Of(s.FontSize(17), s.FontWeight(s.Semibold), s.TextColor(colText)))
+			ui.Text(T("这里暂时没有可用的实验性功能，后续版本会逐步开放。")).Style(s.Of(
+				s.FontSize(13), s.TextColor(colMuted), s.TextAlign(s.Center), s.LineHeight(1.6),
+			))
 		})
-		ui.Text(T("实验性功能")).Style(s.Of(s.FontSize(16), s.FontWeight(s.Semibold), s.TextColor(colText)))
-		ui.Text(T("这里暂时没有可用的实验性功能，后续版本会逐步开放。")).Style(s.Of(
-			s.FontSize(12.5), s.TextColor(colMuted), s.TextAlign(s.Center),
-		))
 	})
 }
 
@@ -267,27 +295,34 @@ func (a *App) settingsUpdatePane() {
 				return "v" + currentAppVersion()
 			}, func() {
 				ui.Button("").Label(T("检查更新")).Disabled(func() bool { return a.updateBusy.Get() }).Style(s.Of(
-					s.Padding(8, 14), s.Radius(10), s.FontWeight(s.Medium), s.Gap(7),
+					s.Padding(8, 14), s.Radius(999), s.FontWeight(s.Medium), s.Gap(7),
 					s.Align(s.Center), s.Cursor(s.CursorPointer),
+					s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					ui.Animate(softMotion),
+					s.Hover(s.Background(colCard), s.BorderColor(colLineHi), s.Y(-1)),
 				)).OnClick(func() { a.checkForUpdates(false) }).Children(func() {
 					ui.Show(a.updateBusy, func() {
 						ui.Spinner().Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colInk)))
 					}, func() {
-						ui.Icon(icRefresh).Style(s.Of(s.Width(14), s.Height(14)))
+						ui.Icon(icRefresh).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colMuted)))
 					})
 					ui.Text(func() string {
 						if a.updateBusy.Get() {
 							return T("检查中…")
 						}
 						return T("检查更新")
-					}).Style(s.NoWrap(true))
+					}).Style(s.NoWrap(true), s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText))
 				})
 			})
 		})
 		ui.Show(func() bool { return a.updateState.Get() != "idle" && a.updateState.Get() != "" }, func() {
 			ui.Column().Style(s.Of(
-				s.Padding(12, 14), s.Gap(10), s.Radius(12), s.Background(colPanel),
+				s.Padding(14, 16), s.Gap(10), s.Radius(16), s.Background(colPanel),
 				s.BorderWidth(1), s.BorderColor(colLine), s.Width(s.Fill),
+				s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+				ui.Animate(softMotion),
+				s.Enter(s.Opacity(0), s.Y(8)),
 			)).Children(func() {
 				ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center))).Children(func() {
 					ui.Icon(icInfo).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colInk)))

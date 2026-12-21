@@ -11,8 +11,9 @@ import (
 
 func cardStyle() style.Attr {
 	return s.Of(
-		s.Padding(20), s.Gap(14), s.Radius(16), s.Background(colPanel),
+		s.Padding(22), s.Gap(14), s.Radius(18), s.Background(colPanel),
 		s.BorderWidth(1), s.BorderColor(colLine),
+		s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
 	)
 }
 
@@ -77,17 +78,21 @@ func (a *App) savedConfigRow(c store.SavedConfig) {
 		kindLabel = T("本地")
 	}
 	ui.Row().Style(s.Of(
-		s.Padding(11, 13), s.Radius(12), s.BorderWidth(1), s.Gap(10), s.Align(s.Center),
+		s.Padding(11, 13), s.Radius(14), s.BorderWidth(1), s.Gap(10), s.Align(s.Center),
+		ui.Animate(softMotion),
 		s.Dynamic(func() s.Attr {
 			if active() {
-				return s.Of(s.Background(colWash), s.BorderColor(colInk))
+				return s.Of(
+					s.Background(colWash), s.BorderColor(colSelect),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+				)
 			}
-			return s.Of(s.Background(colBg), s.BorderColor(colLine))
+			return s.Of(s.Background(colBg), s.BorderColor(colLine), s.Hover(s.Background(colCard), s.BorderColor(colLineHi)))
 		}),
 	)).Children(func() {
 		ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {
 			ui.Row().Style(s.Of(s.Gap(7), s.Align(s.Center))).Children(func() {
-				ui.Text(c.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1)))
+				ui.Text(c.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 				ui.Show(active, func() {
 					badge(T("当前使用"), colWash, colGreen)
 				})
@@ -97,7 +102,14 @@ func (a *App) savedConfigRow(c store.SavedConfig) {
 			ui.Text(T("保存于 ") + formatRelativeTime(c.SavedAt)).Style(s.Of(s.FontSize(11), s.TextColor(colFaint)))
 		})
 		ui.Show(func() bool { return !active() }, func() {
-			ui.Button(T("启用")).Style(s.Of(s.MinWidth(56), s.Cursor(s.CursorPointer))).OnClick(func() { a.activateSaved(c) })
+			ui.Button(T("启用")).Style(s.Of(
+				s.MinWidth(60), s.Height(32), s.PaddingX(14), s.Radius(999),
+				s.FontSize(12.5), s.FontWeight(s.Medium), s.Cursor(s.CursorPointer),
+				s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+				s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(colRaise), s.BorderColor(colLineHi), s.Y(-1)),
+			)).OnClick(func() { a.activateSaved(c) })
 		})
 		iconButton(icTrash, T("删除配置"), func() { a.removeSaved(c) })
 	})

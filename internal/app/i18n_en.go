@@ -309,6 +309,8 @@ var enStrings = map[string]string{
 	"自定义配置":  "Custom Config",
 	"观看进度会自动保存，方便随时继续": "Progress is saved automatically so you can resume anytime.",
 	"设置":            "Settings",
+	"偏好设置":          "Preferences",
+	"频道分组":          "Groups",
 	"设置会自动保存。":      "Settings are saved automatically.",
 	"该仓库没有可用的点播站点":  "This repository has no usable sites",
 	"该影片暂无可播放线路":    "No playable sources for this title",

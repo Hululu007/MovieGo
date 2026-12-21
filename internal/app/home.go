@@ -32,15 +32,17 @@ const (
 // homePage is the landing page: the Douban billboard behind a full-bleed
 // hero, then what the viewer was watching and what is hot.
 func (a *App) homePage() {
-	ui.ScrollView().TrackScroll(a.homeScroll).Style(s.Of(fillBoth, s.MinWidth(0))).Scrollbars(false).Children(func() {
-		ui.Column().Style(s.Of(s.MinWidth(0))).Children(func() {
-			a.hero()
-			ui.Column().Style(s.Of(s.Padding(28, railGutter, 40, railGutter), s.Gap(28), s.MinWidth(0))).Children(func() {
-				a.continueSection()
-				a.feedSection(T("热播电影"), a.hotMovies, []string{"电影"})
-				a.feedSection(T("热播剧集"), a.hotTV, []string{"电视剧", "连续剧", "剧集"})
-				a.feedSection(T("热播综艺"), a.hotShows, []string{"综艺"})
-				a.feedSection(T("热播动漫"), a.hotAnime, []string{"动漫", "动画", "番剧"})
+	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0))).Draw(a.drawSearchAurora).Children(func() {
+		ui.ScrollView().TrackScroll(a.homeScroll).Style(s.Of(fillBoth, s.MinWidth(0))).Scrollbars(false).Children(func() {
+			ui.Column().Style(s.Of(s.MinWidth(0))).Children(func() {
+				a.hero()
+				ui.Column().Style(s.Of(s.Padding(30, railGutter, 48, railGutter), s.Gap(30), s.MinWidth(0))).Children(func() {
+					a.continueSection()
+					a.feedSection(T("热播电影"), a.hotMovies, []string{"电影"})
+					a.feedSection(T("热播剧集"), a.hotTV, []string{"电视剧", "连续剧", "剧集"})
+					a.feedSection(T("热播综艺"), a.hotShows, []string{"综艺"})
+					a.feedSection(T("热播动漫"), a.hotAnime, []string{"动漫", "动画", "番剧"})
+				})
 			})
 		})
 	})
@@ -54,7 +56,7 @@ func (a *App) hero() {
 		s.Position(s.Relative), s.Background(ovInk),
 	)).Children(func() {
 		ui.Show(func() bool { return len(a.heroItems.Get()) > 0 }, func() {
-			ui.Dynamic(func() { a.heroSlide() })
+			ui.DynamicOn(a.heroIndex.Get, func(int) { a.heroSlide() })
 		})
 		ui.Show(func() bool { return len(a.heroItems.Get()) == 0 }, func() {
 			a.heroPlaceholder()
@@ -73,6 +75,16 @@ func (a *App) heroSlide() {
 	}
 	item := items[i]
 
+	ui.Box().Style(s.Of(
+		absFill, s.Position(s.Absolute), s.Overflow(s.Clip),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Scale(1.03)),
+	)).Children(func() {
+		a.heroSlideBody(items, i, item)
+	})
+}
+
+func (a *App) heroSlideBody(items []doubanmeta.Subject, i int, item doubanmeta.Subject) {
 	art := a.heroTMDB.Get()[item.ID]
 	if art == "" {
 		art = a.heroStills.Get()[item.ID]
@@ -81,7 +93,9 @@ func (a *App) heroSlide() {
 		art = doubanmeta.HighResPoster(item.Cover)
 	}
 	if art != "" {
-		posterImage(art, netimage.Options{MaxSide: 2400, Placeholder: ovInk, Fit: ui.Cover}).Style(absFill)
+		posterImage(art, netimage.Options{MaxSide: 2400, Placeholder: ovInk, Fit: ui.Cover}).Style(s.Of(
+			absFill, ui.Animate(cardMotion), s.Enter(s.Scale(1.04)),
+		))
 	} else {
 		heroScrims()
 	}
@@ -89,6 +103,8 @@ func (a *App) heroSlide() {
 	detail := a.heroDetails.Get()[item.ID]
 	ui.Column().Style(s.Of(
 		s.Position(s.Absolute), s.Left(railGutter), s.Bottom(52), s.Width(600), s.MaxWidth(600), s.Gap(10),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(16)),
 	)).Children(func() {
 		ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center))).Children(func() {
 			ui.Text(T("今日焦点")).Style(s.Of(
@@ -160,6 +176,7 @@ func (a *App) heroSlide() {
 				at := idx
 				ui.Box().Style(s.Of(
 					s.Height(24), s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+					ui.Animate(softMotion),
 					s.Width(func() s.Length {
 						if a.heroIndex.Get() == at {
 							return 56
@@ -168,13 +185,15 @@ func (a *App) heroSlide() {
 					}),
 				)).OnClick(func() { a.heroIndex.Set(at) }).Children(func() {
 					ui.Box().Style(s.Of(
-						s.Width(s.Fill), s.Height(3), s.Radius(999),
+						s.Width(s.Fill), s.Height(4), s.Radius(999),
+						ui.Animate(softMotion),
 						s.Background(func() s.Color {
 							if a.heroIndex.Get() == at {
 								return ovForeground
 							}
 							return ovTrack
 						}),
+						s.Hover(s.Background(s.RGBA(255, 255, 255, 0.5))),
 					))
 				})
 			}
@@ -251,8 +270,10 @@ func heroFacts(item doubanmeta.Subject, detail *doubanmeta.Detail) []string {
 
 func (a *App) heroSearchButton(title string) {
 	ui.Button("").Label(T("搜索片源")).Style(s.Of(
-		s.Height(44), s.PaddingX(24), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
-		s.Background(ovForeground), s.Hover(s.Background(inkWhite)),
+		s.Height(46), s.PaddingX(26), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
+		s.Background(ovForeground), s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.35)}),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(inkWhite), s.Y(-2), s.Scale(1.02)),
 	)).OnClick(func() { a.searchByTitle(title) }).Children(func() {
 		ui.Icon(icSearch).Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovInk)))
 		ui.Text(T("搜索片源")).Style(s.Of(
@@ -270,6 +291,8 @@ func (a *App) heroPlaceholder() {
 	heroScrims()
 	ui.Column().Style(s.Of(
 		s.Position(s.Absolute), s.Left(railGutter), s.Bottom(56), s.Width(560), s.MaxWidth(560), s.Gap(12),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(16)),
 	)).Children(func() {
 		ui.Text(T("今日焦点")).Style(s.Of(
 			s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(style.Hex("#9EC1FF")), s.LetterSpacing(1.7),
@@ -282,8 +305,10 @@ func (a *App) heroPlaceholder() {
 		))
 		ui.Row().Style(s.Of(s.MarginTop(8))).Children(func() {
 			ui.Button("").Label(T("导入配置")).Style(s.Of(
-				s.Height(44), s.PaddingX(24), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
-				s.Background(ovForeground), s.Hover(s.Background(inkWhite)),
+				s.Height(46), s.PaddingX(26), s.Radius(999), s.Gap(8), s.Align(s.Center), s.Cursor(s.CursorPointer),
+				s.Background(ovForeground), s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.35)}),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(inkWhite), s.Y(-2), s.Scale(1.02)),
 			)).OnClick(a.openConfigManagement).Children(func() {
 				ui.Icon(icLink).Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovInk)))
 				ui.Text(T("导入配置")).Style(s.Of(
@@ -339,11 +364,17 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 	}
 	card := ui.Column().Style(s.Of(
 		s.Width(resumeCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		s.Hover(s.Y(-3), s.Scale(1.012)),
 	))
 	drag.bind(card, func() { a.openDetail(h.SiteKey, h.VodID, true) }).Children(func() {
 		ui.Box().Style(s.Of(
-			s.Width(s.Fill), s.AspectRatio(16.0/9.0), s.Radius(10), s.Overflow(s.Clip),
+			s.Width(s.Fill), s.AspectRatio(16.0/9.0), s.Radius(12), s.Overflow(s.Clip),
 			s.Position(s.Relative), s.Background(colCard),
+			s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
+			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
 		)).Children(func() {
 			ui.Dynamic(func() {
 				art := a.historyArtwork(h)
@@ -351,22 +382,24 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 					art = h.Pic
 				}
 				if posterAvailable(art) {
-					posterImage(art, netimage.Options{MaxSide: 640, Placeholder: colCard, Fit: ui.Cover}).Style(absFill)
+					posterImage(art, netimage.Options{MaxSide: 640, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
+						absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
+					))
 				}
 			})
 			cardHoverBadge(icPlay)
 			if h.Duration > 0 {
 				ui.Box().Style(s.Of(
-					s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(3), s.Background(ovTrack),
+					s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Height(4), s.Background(ovTrack),
 				)).Children(func() {
 					ui.Box().Style(s.Of(
-						s.Height(s.Fill), s.Width(s.Percent(float32(pct*100))), s.Background(colInk),
+						s.Height(s.Fill), s.Width(s.Percent(float32(pct*100))), s.Radius(999), s.Background(colInk),
 					))
 				})
 			}
 		})
 		ui.Text(h.VodName).Style(s.Of(
-			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1),
+			s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1),
 		))
 		ui.Text(continueMeta(h)).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
 	})
@@ -425,22 +458,28 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 	title := item.Title
 	card := ui.Column().Style(s.Of(
 		s.Width(railCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
+		ui.Animate(cardMotion),
+		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
+		s.Hover(s.Y(-3), s.Scale(1.012)),
 	))
 	drag.bind(card, func() { a.searchByTitle(title) }).Children(func() {
 		ui.Box().Style(s.Of(
-			s.Width(s.Fill), s.AspectRatio(5.0/8.0), s.Radius(10), s.Overflow(s.Clip),
+			s.Width(s.Fill), s.AspectRatio(5.0/8.0), s.Radius(12), s.Overflow(s.Clip),
 			s.Position(s.Relative), s.Background(colCard),
+			s.BorderWidth(1), s.BorderColor(colLine),
+			s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
+			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
 		)).Children(func() {
 			posterImage(doubanmeta.HighResPoster(item.Cover), netimage.Options{
 				MaxSide: 420, Placeholder: colCard, Fit: ui.Cover,
-			}).Style(absFill)
+			}).Style(s.Of(absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06))))
 			cardHoverBadge(icSearch)
 			if item.HasRating {
 				ratingChip(fmt.Sprintf("%.1f", item.Rating))
 			}
 		})
 		ui.Text(item.Title).Style(s.Of(
-			s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.MaxLines(1),
+			s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1),
 		))
 		meta := item.Note
 		if meta == "" {
@@ -457,10 +496,14 @@ func cardHoverBadge(icon *ui.SVG) {
 	ui.Box().Style(s.Of(
 		absFill, s.Align(s.Center), s.Justify(s.Center),
 		s.Background(s.RGBA(4, 5, 8, 0.32)), s.Opacity(0), s.Hover(s.Opacity(1)),
+		ui.Animate(softMotion),
 	)).Children(func() {
 		ui.Box().Style(s.Of(
 			s.Width(44), s.Height(44), s.Radius(22), s.Background(ovForeground),
 			s.Align(s.Center), s.Justify(s.Center),
+			s.Shadow(s.BoxShadow{Y: 4, Blur: 14, Color: s.RGBA(0, 0, 0, 0.35)}),
+			ui.Animate(softMotion),
+			s.Hover(s.Scale(1.08)),
 		)).Children(func() {
 			ui.Icon(icon).Style(s.Of(s.Width(20), s.Height(20), s.TextColor(ovInk)))
 		})
@@ -470,24 +513,30 @@ func cardHoverBadge(icon *ui.SVG) {
 // ratingChip is the score badge in the corner of a poster.
 func ratingChip(score string) {
 	ui.Row().Style(s.Of(
-		s.Position(s.Absolute), s.Top(8), s.Right(8), s.Padding(2, 6), s.Radius(6),
+		s.Position(s.Absolute), s.Top(8), s.Right(8), s.Padding(3, 8), s.Radius(999),
 		s.Background(ovChip), s.Gap(3), s.Align(s.Center),
 	)).Children(func() {
-		ui.Icon(icStar).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(ovStar)))
-		ui.Text(score).Style(s.Of(s.FontSize(12), s.TextColor(ovForeground), s.NoWrap(true)))
+		ui.Icon(icStar).Style(s.Of(s.Width(13), s.Height(13), s.TextColor(ovStar)))
+		ui.Text(score).Style(s.Of(s.FontSize(11.5), s.FontWeight(s.Semibold), s.TextColor(ovForeground), s.NoWrap(true)))
 	})
 }
 
 func sectionHeader(title, more string, onMore func()) {
 	ui.Row().Style(s.Of(s.Align(s.Center), s.Gap(12))).Children(func() {
-		ui.Text(title).Style(s.Of(s.FontSize(18), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
+		ui.Text(title).Style(s.Of(s.FontSize(20), s.FontWeight(s.Bold), s.TextColor(colText), s.MaxLines(1)))
 		ui.Box().Style(s.Grow(1))
 		if more != "" && onMore != nil {
 			ui.Row().Style(s.Of(
-				s.Gap(2), s.Align(s.Center), s.Cursor(s.CursorPointer), s.Padding(6, 10, 6, 10),
+				s.Gap(2), s.Align(s.Center), s.Cursor(s.CursorPointer),
+				s.Padding(6, 12, 6, 10), s.Radius(999),
+				ui.Animate(softMotion),
+				s.Hover(s.Background(colPanel), s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow})),
 			)).OnClick(onMore).Children(func() {
 				ui.Text(more).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colMuted)))
-				ui.Icon(icNext).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colMuted)))
+				ui.Icon(icNext).Style(s.Of(
+					s.Width(15), s.Height(15), s.TextColor(colMuted),
+					ui.Animate(softMotion), s.Hover(s.X(2), s.TextColor(colInk)),
+				))
 			})
 		}
 	})
