@@ -1,0 +1,38 @@
+# Build outputs
+/build/
+/dist/
+*.exe
+*.app
+*.AppImage
+*.deb
+*.rpm
+
+# Bridge build intermediates (runtime files live in resources/bridge)
+/bridge/build/
+/bridge/dist/
+
+# Local caches and editor files
+.mygo/
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.tmp
+*.bak
+*~
+
+# Local tool metadata and uploads
+.freebuff/
+.uploads/
+.trae/
+
+# Environment and local config
+.env
+.env.*
+*.local
+
+# Go test and coverage artifacts
+*.test
+*.out
+coverage.*
