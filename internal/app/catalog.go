@@ -115,7 +115,7 @@ func (a *App) catalogContent() {
 				)).Children(func() {
 					ui.For(a.cards, func(c card) string { return c.Key }, func(c card) {
 						cc := c
-						posterCard(cc.Vod, false, func() { a.openVod(cc.Vod, false) })
+						a.posterCard(cc.Vod, false, func() { a.openVod(cc.Vod, false) })
 					})
 				})
 			})

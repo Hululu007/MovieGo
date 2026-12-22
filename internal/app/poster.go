@@ -489,7 +489,7 @@ func decodeDataPoster(rawURL string, maxSide int) (ui.ImageSource, bool) {
 
 // doubanHighResPosterURL promotes a Douban thumbnail URL (s_ratio_poster or
 // m_ratio_poster, roughly 270-540px wide) to its large l_ratio_poster copy
-// (1080px wide). Like xiugou-tv, the original URL is kept as a fallback for
+// (1080px wide). The original URL is kept as a fallback for
 // older pictures that have no large variant.
 func doubanHighResPosterURL(rawURL string) (string, bool) {
 	u, err := url.Parse(rawURL)

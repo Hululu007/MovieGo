@@ -455,37 +455,67 @@ func (a *App) feedSection(title string, items *ui.Signal[[]doubanmeta.Subject], 
 
 func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 	title := item.Title
+	meta := item.Note
+	if meta == "" {
+		meta = item.Year
+	}
+	flipped := ui.NewSignal(false)
 	card := ui.Column().Style(s.Of(
 		s.Width(railCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
 		ui.Animate(cardMotion),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
-		s.Hover(s.Y(-6), s.Scale(1.03)),
-	))
+	)).OnHover(func(in bool) {
+		flipped.Set(in)
+		if in {
+			a.loadCardIntro(item.ID, func(ctx context.Context) string {
+				if a.meta == nil {
+					return ""
+				}
+				return a.meta.Intro(ctx, item.ID)
+			})
+		}
+	})
 	drag.bind(card, func() { a.searchByTitle(title) }).Children(func() {
 		ui.Box().Style(s.Of(
 			s.Width(s.Fill), s.AspectRatio(5.0/8.0), s.Radius(12), s.Overflow(s.Clip),
-			s.Position(s.Relative), s.Background(colCard),
-			s.BorderWidth(1), s.BorderColor(colLine),
+			s.Position(s.Relative),
 			s.Shadow(s.BoxShadow{Y: 2, Blur: 6, Color: colShadow}),
-			s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow})),
+			s.Hover(s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow})),
+			ui.Animate(flipMotion),
 		)).Children(func() {
-			posterImage(doubanmeta.HighResPoster(item.Cover), netimage.Options{
-				MaxSide: 420, Placeholder: colCard, Fit: ui.Cover,
-			}).Style(s.Of(absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.05))))
-			if item.HasRating && item.Rating > 0 {
-				ratingChip(fmt.Sprintf("%.1f", item.Rating))
-			}
+			flipFaces(12, flipped,
+				func() {
+					posterImage(doubanmeta.HighResPoster(item.Cover), netimage.Options{
+						MaxSide: 420, Placeholder: colCard, Fit: ui.Cover,
+					}).Style(absFill)
+					if item.HasRating && item.Rating > 0 {
+						ratingChip(fmt.Sprintf("%.1f", item.Rating))
+					}
+				},
+				func() { a.subjectSynopsisFace(item, meta) },
+			)
 		})
 		ui.Text(item.Title).Style(s.Of(
 			s.FontSize(13.5), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1),
 		))
-		meta := item.Note
-		if meta == "" {
-			meta = item.Year
-		}
 		if meta != "" {
 			ui.Text(meta).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
 		}
+	})
+}
+
+// subjectSynopsisFace is the back of a rail card: its title, meta line and
+// the Douban synopsis loaded when the card first turns.
+func (a *App) subjectSynopsisFace(item doubanmeta.Subject, meta string) {
+	synopsisFace(item.Title, meta, 6, func() string {
+		intro, ok := a.cardIntros.Get()[item.ID]
+		if !ok {
+			return T("正在加载简介…")
+		}
+		if intro == "" {
+			return T("暂无简介")
+		}
+		return intro
 	})
 }
 

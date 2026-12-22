@@ -69,6 +69,9 @@ type playSession struct {
 	LiveHeader   map[string]string
 	LineSwitched bool
 	Refreshed    bool
+	// ResolveRetries counts automatic retries of the spider's play lookup
+	// when it timed out or came back empty, before switching lines.
+	ResolveRetries int
 }
 
 // pipWindowState remembers the window bounds to restore when leaving PiP.
@@ -143,6 +146,9 @@ type App struct {
 	feedsLoading *ui.Signal[bool]
 	feedsOnce    sync.Once
 
+	cardIntros       *ui.Signal[map[string]string]
+	cardIntroPending map[string]bool
+
 	detail             *ui.Signal[*detailState]
 	detailHistory      *ui.Signal[*store.HistoryItem]
 	detailSource       *ui.Signal[int]
@@ -154,6 +160,8 @@ type App struct {
 	playSwitchGen      int64
 	playSwitchBase     float64
 	playSwitchToken    int
+	playForce          bool
+	playForceTried     bool
 	detailExpanded     *ui.Signal[bool]
 	detailBackdrop     *ui.Signal[string]
 	detailScroll       *ui.ScrollState
@@ -339,6 +347,9 @@ func New(resDir string, st *store.Store) (*App, error) {
 		hotShows:     ui.NewSignalFunc[[]doubanmeta.Subject](nil, nil),
 		hotAnime:     ui.NewSignalFunc[[]doubanmeta.Subject](nil, nil),
 		feedsLoading: ui.NewSignal(false),
+
+		cardIntros:       ui.NewSignalFunc[map[string]string](map[string]string{}, nil),
+		cardIntroPending: map[string]bool{},
 
 		detail:         ui.NewSignalFunc[*detailState](nil, nil),
 		detailHistory:  ui.NewSignalFunc[*store.HistoryItem](nil, nil),
@@ -1899,6 +1910,8 @@ func (a *App) playEpisode(d *detailState, srcIdx, epIdx int, resume bool) {
 	a.playTried = map[string]bool{lineKey(srcIdx, src): true}
 	a.playErrGen = 0
 	a.playSwitchPending = false
+	a.playForce = false
+	a.playForceTried = false
 	a.playSwitchToken++
 	sess := &playSession{Site: d.Site, Vod: vod, Sources: d.Detail.Sources, SourceIdx: srcIdx, EpIdx: epIdx}
 	if resume {
@@ -2098,6 +2111,9 @@ func (a *App) startPlayLoad(sess *playSession) {
 	// Create the player while the spider resolves the play address, so mpv's
 	// initialization overlaps the network wait instead of delaying playback.
 	p, oerr := mpv.New(mpv.Options{
+		// Keep mpv as permissive as ExoPlayer: odd containers, unusual
+		// segment extensions and cross-protocol playlists still play.
+		ExtraOptions: lenientMPVOptions(),
 		OnStateChange: func() {
 			c.Post(func() { a.onPlayerNotify(gen) })
 		},
@@ -2146,6 +2162,22 @@ func (a *App) startPlayLoad(sess *playSession) {
 					if a.playGen.Load() != gen {
 						return
 					}
+					// Spiders that talk to flaky upstream APIs often time out
+					// once and succeed on the next try; retry the lookup a
+					// couple of times before dropping the line.
+					if sess.ResolveRetries < 2 && shouldRetryResolve(err) {
+						next := *sess
+						next.ResolveRetries++
+						a.playerLoading.Set(true)
+						c.After(700*time.Millisecond, func() {
+							if a.playGen.Load() != gen {
+								return
+							}
+							a.playerInfo.Set(&next)
+							a.startPlayLoad(&next)
+						})
+						return
+					}
 					a.playerLoading.Set(false)
 					if a.failoverLine(sess, sess.Resume, T("解析失败")) {
 						a.refreshBridgeStatus()
@@ -2173,13 +2205,20 @@ func (a *App) startPlayLoad(sess *playSession) {
 			_ = p.SetMuted(a.muted.Peek())
 			_ = p.SetSpeed(a.rate.Peek())
 			openOpts := libmpvOpenOptions(headers, resume)
-			// Bounded parallel range reads and HLS VOD prefetch speed up
-			// sources that throttle one connection. Live streams and URLs
-			// already served by a local proxy keep the direct path.
-			if !sess.IsLive && canAccelerateMedia(playURL) {
-				openOpts.NetworkAcceleration = true
+			force := a.playForce
+			if force {
+				// Force mode: no local relay or read-ahead, no stream-info
+				// probing, and the container is taken from the URL when known.
+				configureForcePlayback(p, playURL)
+			} else {
+				// Bounded parallel range reads and HLS VOD prefetch speed up
+				// sources that throttle one connection. Live streams and URLs
+				// already served by a local proxy keep the direct path.
+				if !sess.IsLive && canAccelerateMedia(playURL) {
+					openOpts.NetworkAcceleration = true
+				}
+				playURL = a.relayMediaURL(playURL)
 			}
-			playURL = a.relayMediaURL(playURL)
 			if oerr := p.Open(playURL, openOpts); oerr != nil {
 				_ = p.Close()
 				a.playerLoading.Set(false)
@@ -2207,6 +2246,73 @@ func (a *App) startPlayLoad(sess *playSession) {
 			a.refreshBridgeStatus()
 		})
 	}()
+}
+
+// lenientMPVOptions relaxes mpv's libavformat probing so unusual sources play
+// instead of being rejected: any HLS segment extension is accepted (including
+// extensionless or mismatched segments), weak format detection is enough, and
+// playlists may reference insecure or local URLs.
+func lenientMPVOptions() map[string]string {
+	return map[string]string{
+		"demuxer-lavf-o":          "http_multiple=0,allowed_extensions=ALL,extension_picky=0",
+		"demuxer-lavf-probescore": "1",
+		"load-unsafe-playlists":   "yes",
+	}
+}
+
+// forcedDemuxerFormat maps a media URL to the libavformat demuxer to force
+// when probing fails, or "" when the URL gives no hint.
+func forcedDemuxerFormat(raw string) string {
+	lower := strings.ToLower(raw)
+	if i := strings.IndexAny(lower, "?#"); i >= 0 {
+		lower = lower[:i]
+	}
+	ext := strings.ToLower(path.Ext(lower))
+	if ext == "" {
+		// Local proxy URLs hide the real address in a query token.
+		switch {
+		case strings.Contains(lower, "m3u8"):
+			return "hls"
+		case strings.Contains(lower, ".mpd"):
+			return "dash"
+		}
+	}
+	switch ext {
+	case ".m3u8":
+		return "hls"
+	case ".mpd":
+		return "dash"
+	case ".ts", ".m2ts":
+		return "mpegts"
+	case ".mp4", ".m4v", ".mov":
+		return "mov"
+	case ".flv":
+		return "flv"
+	case ".mkv", ".webm":
+		return "matroska"
+	case ".avi":
+		return "avi"
+	case ".mp3":
+		return "mp3"
+	case ".aac":
+		return "aac"
+	}
+	return ""
+}
+
+// configureForcePlayback switches a freshly created player to the most
+// permissive mode: skip stream-info probing, accept the weakest format
+// detection, and force the container when the URL names one.
+func configureForcePlayback(p *mpv.Player, rawURL string) {
+	if p == nil {
+		return
+	}
+	_ = p.SetPropertyString("demuxer-lavf-probe-info", "no")
+	_ = p.SetPropertyString("demuxer-lavf-analyzeduration", "0")
+	_ = p.SetPropertyString("demuxer-lavf-probescore", "1")
+	if format := forcedDemuxerFormat(rawURL); format != "" {
+		_ = p.SetPropertyString("demuxer-lavf-format", format)
+	}
 }
 
 // canAccelerateMedia reports whether the player's network acceleration

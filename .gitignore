@@ -23,9 +23,7 @@
 *~
 
 # Local tool metadata and uploads
-.freebuff/
-.uploads/
-.trae/
+./
 
 # Environment and local config
 .env

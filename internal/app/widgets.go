@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,12 @@ var (
 		ExitDuration: 140 * time.Millisecond,
 	}
 	softMotion = &ui.Transition{Animation: ui.Snappy}
+	// flipMotion turns a card over: one curve times the pose and the hover
+	// shadow together, so nothing keeps repainting after the flip rests.
+	flipMotion = &ui.Transition{
+		Animation: ui.Animation{Duration: 400 * time.Millisecond, Ease: ui.EaseInOut},
+		Pose:      true, Shadow: true,
+	}
 	textMotion = ui.ContentTransition{Animation: ui.Snappy}
 	numMotion  = ui.ContentTransition{Numeric: true, Animation: ui.Snappy}
 )
@@ -122,26 +129,165 @@ func posterFallback() {
 	})
 }
 
-func posterCard(v moviego.VodItem, showSite bool, onOpen func()) {
-	posterCardWithBadge(v, showSite, "", onOpen)
+func (a *App) posterCard(v moviego.VodItem, showSite bool, onOpen func()) {
+	a.posterCardWithBadge(v, showSite, "", onOpen)
 }
 
-func posterCardWithBadge(v moviego.VodItem, showSite bool, badgeText string, onOpen func()) {
+// flipFaces lays the two faces of a card that turns over under the pointer:
+// the front turns away and the back turns in, and each face hides once its
+// back faces the viewer. The caller sizes and clips the card around them.
+func flipFaces(radius float32, flipped *ui.Signal[bool], front, back func()) {
+	pose := func(rest, turned float32) s.Attr {
+		return s.Dynamic(func() s.Attr {
+			if flipped.Get() {
+				return s.Of(s.RotateY(turned))
+			}
+			return s.Of(s.RotateY(rest))
+		})
+	}
+	ui.Box().Style(s.Of(
+		absFill, s.Radius(radius),
+		s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
+		s.BackfaceHidden(true), s.Perspective(800),
+		ui.Animate(flipMotion), pose(0, 180),
+	)).Children(front)
+	ui.Box().Style(s.Of(
+		absFill, s.Radius(radius),
+		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
+		s.BackfaceHidden(true), s.Perspective(800),
+		ui.Animate(flipMotion), pose(180, 360),
+	)).Children(back)
+}
+
+// synopsisFace is the text side of a flip card: the title, a meta line and
+// the clamped synopsis over a divider.
+func synopsisFace(title, meta string, maxLines int, synopsis func() string) {
+	ui.Column().Style(s.Of(absFill, s.Padding(14), s.Gap(7))).Children(func() {
+		ui.Text(title).Style(s.Of(
+			s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText),
+			s.MaxLines(2), s.LineHeight(1.3),
+		))
+		if meta != "" {
+			ui.Text(meta).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MaxLines(1)))
+		}
+		ui.Box().Style(s.Of(s.Width(s.Fill), s.Height(1), s.Background(colLine)))
+		ui.Text(synopsis).Style(s.Of(
+			s.FontSize(12.5), s.TextColor(colMuted), s.LineHeight(1.55), s.MaxLines(maxLines),
+		))
+	})
+}
+
+// loadCardIntro fetches one flip card's synopsis once, the first time its
+// card turns, and caches it under key, so later hovers show it at once.
+// All access happens on the UI thread: hover events and Context.Post both
+// run there, so the pending set needs no lock.
+func (a *App) loadCardIntro(key string, load func(ctx context.Context) string) {
+	key = strings.TrimSpace(key)
+	if key == "" || a.ctx == nil {
+		return
+	}
+	if _, ok := a.cardIntros.Peek()[key]; ok || a.cardIntroPending[key] {
+		return
+	}
+	a.cardIntroPending[key] = true
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+		defer cancel()
+		intro := load(ctx)
+		c := a.ctx
+		if c == nil {
+			return
+		}
+		c.Post(func() {
+			delete(a.cardIntroPending, key)
+			a.cardIntros.Update(func(m map[string]string) map[string]string {
+				next := make(map[string]string, len(m)+1)
+				for k, v := range m {
+					next[k] = v
+				}
+				next[key] = intro
+				return next
+			})
+		})
+	}()
+}
+
+// vodIntroKey identifies a site item's cached synopsis.
+func vodIntroKey(v moviego.VodItem) string {
+	return strings.TrimSpace(v.SiteKey) + "\x00" + strings.TrimSpace(v.ID)
+}
+
+// ensureVodIntro loads a site item's synopsis from its own detail API when
+// the list response carried none.
+func (a *App) ensureVodIntro(v moviego.VodItem) {
+	if strings.Join(strings.Fields(v.Content), " ") != "" {
+		return
+	}
+	key, siteKey, vodID := vodIntroKey(v), strings.TrimSpace(v.SiteKey), strings.TrimSpace(v.ID)
+	if key == "\x00" {
+		return
+	}
+	a.loadCardIntro(key, func(ctx context.Context) string {
+		site, ok := a.svc.SiteByKey(siteKey)
+		if !ok {
+			return ""
+		}
+		d, err := a.svc.Detail(ctx, site, vodID)
+		if err != nil || d == nil {
+			return ""
+		}
+		return strings.Join(strings.Fields(d.Item.Content), " ")
+	})
+}
+
+func (a *App) posterCardWithBadge(v moviego.VodItem, showSite bool, badgeText string, onOpen func()) {
+	flipped := ui.NewSignal(false)
 	ui.Column().Style(s.Of(
 		s.Gap(8), s.Cursor(s.CursorPointer), s.MinWidth(0),
 		ui.Animate(cardMotion),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
 		s.Exit(s.Opacity(0), s.Scale(0.97)),
-	)).OnClick(onOpen).Children(func() {
-		ui.Box().Style(posterVisualStyle()).Children(func() {
-			posterArt(v)
-			if badgeText != "" {
-				ui.Text(badgeText).Style(s.Of(
-					s.Position(s.Absolute), s.Top(8), s.Left(8), s.Padding(3, 8), s.Radius(999),
-					s.Background(ovChip), s.FontSize(10.5), s.FontWeight(s.Semibold),
-					s.TextColor(ovForeground), s.NoWrap(true),
-				))
-			}
+	)).OnHover(func(in bool) {
+		flipped.Set(in)
+		if in {
+			a.ensureVodIntro(v)
+		}
+	}).OnClick(onOpen).Children(func() {
+		ui.Box().Style(s.Of(
+			s.Width(s.Fill), s.AspectRatio(2.0/3.0), s.Radius(14), s.Overflow(s.Clip),
+			s.Position(s.Relative),
+			s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
+			s.Hover(s.Shadow(s.BoxShadow{Y: 18, Blur: 40, Color: colShadow})),
+			ui.Animate(flipMotion),
+		)).Children(func() {
+			flipFaces(14, flipped,
+				func() {
+					posterArt(v)
+					if badgeText != "" {
+						ui.Text(badgeText).Style(s.Of(
+							s.Position(s.Absolute), s.Top(8), s.Left(8), s.Padding(3, 8), s.Radius(999),
+							s.Background(ovChip), s.FontSize(10.5), s.FontWeight(s.Semibold),
+							s.TextColor(ovForeground), s.NoWrap(true),
+						))
+					}
+				},
+				func() {
+					key := vodIntroKey(v)
+					synopsisFace(v.Name, cardMeta(v, showSite), 7, func() string {
+						if content := strings.Join(strings.Fields(v.Content), " "); content != "" {
+							return content
+						}
+						intro, ok := a.cardIntros.Get()[key]
+						if !ok {
+							return T("正在加载简介…")
+						}
+						if intro == "" {
+							return T("暂无简介")
+						}
+						return intro
+					})
+				},
+			)
 		})
 		ui.Text(v.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
 		if meta := cardMeta(v, showSite); meta != "" {

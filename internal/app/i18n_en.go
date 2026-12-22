@@ -20,6 +20,8 @@ var enStrings = map[string]string{
 	"向右滚动":            "Scroll Right",
 	"暂无可继续观看的影片":      "Nothing to continue watching",
 	"正在加载…":           "Loading…",
+	"正在加载简介…":         "Loading synopsis…",
+	"暂无简介":            "No synopsis yet",
 	"暂无内容":            "Nothing here",
 	"未开始":             "Not started",
 	"即将看完":            "Almost finished",

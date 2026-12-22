@@ -2,7 +2,11 @@ package doubanmeta
 
 import (
 	"context"
+	"html"
+	"io"
+	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -387,8 +391,55 @@ func (c *Client) Intro(ctx context.Context, id string) string {
 			break
 		}
 	}
+	if intro == "" {
+		intro = c.introFromWeb(ctx, id)
+	}
 	m.put(id, intro, intro != "")
 	return intro
+}
+
+const mobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1"
+
+var (
+	// subjectIntroRe takes the first paragraph of the subject-intro section
+	// of the mobile web page.
+	subjectIntroRe = regexp.MustCompile(`(?s)class="subject-intro".*?<p[^>]*>(.*?)</p>`)
+	introTagRe     = regexp.MustCompile(`<[^>]*>`)
+)
+
+// introFromWeb reads the subject's intro off its mobile web page, which
+// stays reachable when the rexxar detail API rate limits the network's IP.
+func (c *Client) introFromWeb(ctx context.Context, id string) string {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"https://m.douban.com/movie/subject/"+url.PathEscape(id)+"/", nil)
+	if err != nil {
+		return ""
+	}
+	req.Header.Set("User-Agent", mobileUserAgent)
+	req.Header.Set("Referer", "https://m.douban.com/")
+	client := c.http
+	if client == nil {
+		client = http.DefaultClient
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
+		return ""
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return ""
+	}
+	m := subjectIntroRe.FindSubmatch(body)
+	if m == nil {
+		return ""
+	}
+	text := html.UnescapeString(introTagRe.ReplaceAllString(string(m[1]), " "))
+	return strings.Join(strings.Fields(text), " ")
 }
 
 type recommendationsResponse []struct {

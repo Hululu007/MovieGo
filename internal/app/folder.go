@@ -269,7 +269,7 @@ func (a *App) folderPage() {
 							)).Children(func() {
 								for _, item := range st.Items {
 									it := item
-									posterCard(it, false, func() { a.folderItemClick(it) })
+									a.posterCard(it, false, func() { a.folderItemClick(it) })
 								}
 							})
 						}

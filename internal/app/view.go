@@ -335,35 +335,38 @@ func (a *App) navTab(label, target string) {
 	}
 	ui.Column().Style(s.Of(
 		s.Position(s.Relative),
-		s.Height(s.Fill), s.Justify(s.End), s.Align(s.Center), s.PaddingBottom(10), s.Gap(7),
+		s.Height(s.Fill), s.Justify(s.Center), s.Align(s.Center),
 		s.PaddingX(12), s.Cursor(s.CursorPointer),
 	)).Group().OnClick(func() { a.navigate(target) }).Children(func() {
-		ui.Box().Style(s.Of(a.navHoverLayer(8), s.Top(9), s.Bottom(6), s.Left(2), s.Right(2)))
-		ui.Text(label).Style(s.Of(
-			s.FontSize(14), s.NoWrap(true),
-			s.FontWeight(func() style.Weight {
-				if active() {
-					return style.Semibold
-				}
-				return style.Medium
-			}),
-			s.TextColor(func() style.Color {
-				if a.navOnHero() {
-					return ovForeground
-				}
-				if active() {
-					return colText
-				}
-				return colMuted
-			}),
-			s.Dynamic(func() s.Attr {
-				if a.navOnHero() {
-					return s.Of(s.GroupHover(s.TextColor(ovForeground)))
-				}
-				return s.Of(s.GroupHover(s.TextColor(colText)))
-			}),
-		))
+		ui.Box().Style(s.Of(s.Position(s.Relative))).Children(func() {
+			ui.Box().Style(s.Of(a.navHoverLayer(8), s.Top(-9), s.Bottom(-9), s.Left(-10), s.Right(-10)))
+			ui.Text(label).Style(s.Of(
+				s.FontSize(14), s.NoWrap(true),
+				s.FontWeight(func() style.Weight {
+					if active() {
+						return style.Semibold
+					}
+					return style.Medium
+				}),
+				s.TextColor(func() style.Color {
+					if a.navOnHero() {
+						return ovForeground
+					}
+					if active() {
+						return colText
+					}
+					return colMuted
+				}),
+				s.Dynamic(func() s.Attr {
+					if a.navOnHero() {
+						return s.Of(s.GroupHover(s.TextColor(ovForeground)))
+					}
+					return s.Of(s.GroupHover(s.TextColor(colText)))
+				}),
+			))
+		})
 		ui.Box().Style(s.Of(
+			s.Attach(s.AnchorBottom, s.AnchorBottom), s.Bottom(10),
 			s.Width(20), s.Height(3), s.Radius(999),
 			ui.Animate(softMotion),
 			s.Background(func() style.Color {

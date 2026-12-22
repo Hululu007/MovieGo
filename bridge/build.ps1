@@ -30,7 +30,7 @@ $sourceList = Join-Path $buildDir "sources.txt"
 $paths = $sources | ForEach-Object { '"' + $_.Replace('\', '/') + '"' }
 [IO.File]::WriteAllLines($sourceList, [string[]]$paths, [Text.UTF8Encoding]::new($false))
 Write-Host "[bridge] compiling $($sources.Count) source files..."
-& javac -J-Dfile.encoding=UTF-8 -encoding UTF-8 -nowarn -d $classes -cp $classpath "@$sourceList"
+& javac "-J-Dfile.encoding=UTF-8" -encoding UTF-8 -nowarn -d $classes -cp $classpath "@$sourceList"
 if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 
 Write-Host "[bridge] unpacking dependencies..."

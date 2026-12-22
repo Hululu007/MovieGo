@@ -843,6 +843,11 @@ public final class GuardProxyServer {
                         long unsatisfied = fishMedia && code == 416 ? unsatisfiedLength(arr) : -1;
                         if (unsatisfied >= 0 && parseRange(range, unsatisfied) == Span.UNSATISFIABLE) {
                             sent = sendUnsatisfiable(exchange, type, unsatisfied);
+                        } else if (code >= 300 && code < 400 && code != 304) {
+                            // Redirects (signed netdisk/HLS segment links) must reach the player with
+                            // their Location intact; prefetching the body hangs until the payload times out.
+                            sent = sendRedirect(exchange, code, type, arr);
+                            if (sent == null) sent = sendPayload(exchange, in, code, type, head, range);
                         } else {
                             sent = sendPayload(exchange, in, code, type, head, range);
                         }
@@ -1064,6 +1069,46 @@ public final class GuardProxyServer {
         headers.set("Content-Range", "bytes */" + total);
         exchange.sendResponseHeaders(416, -1);
         return new Transfer(0, "unsatisfiable");
+    }
+
+    /**
+     * Forwards an upstream redirect to the player with its Location (and cookies)
+     * intact. Returns null when the payload gave no Location, so the caller can
+     * fall back to the normal body path.
+     */
+    private static Transfer sendRedirect(HttpExchange exchange, int code, String type, Object[] response) throws IOException {
+        if (response.length < 4 || !(response[3] instanceof Map<?, ?> extra)) return null;
+        List<String> locations = new ArrayList<>();
+        for (Map.Entry<?, ?> entry : extra.entrySet()) {
+            String name = String.valueOf(entry.getKey());
+            if (!"Location".equalsIgnoreCase(name)) continue;
+            Object value = entry.getValue();
+            if (value instanceof Iterable<?> values) {
+                for (Object item : values) locations.add(String.valueOf(item));
+            } else if (value != null) {
+                locations.add(String.valueOf(value));
+            }
+        }
+        if (locations.isEmpty()) return null;
+        Headers headers = responseHeaders(exchange, type);
+        for (String location : locations) {
+            if (!location.isEmpty() && location.indexOf('\r') < 0 && location.indexOf('\n') < 0) {
+                headers.add("Location", location);
+            }
+        }
+        for (Map.Entry<?, ?> entry : extra.entrySet()) {
+            String name = String.valueOf(entry.getKey());
+            if (!"Set-Cookie".equalsIgnoreCase(name) && !"Cache-Control".equalsIgnoreCase(name)) continue;
+            Object value = entry.getValue();
+            if (value instanceof Iterable<?> values) {
+                for (Object item : values) headers.add(name, String.valueOf(item));
+            } else if (value != null) {
+                headers.add(name, String.valueOf(value));
+            }
+        }
+        headers.set("Content-Length", "0");
+        exchange.sendResponseHeaders(code, -1);
+        return new Transfer(0, "redirect");
     }
 
     private record Transfer(long bytes, String mode) {}

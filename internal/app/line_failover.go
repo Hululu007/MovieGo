@@ -204,6 +204,9 @@ func (a *App) failoverLine(sess *playSession, resume float64, reason string) boo
 	next.Resume = resume
 	next.LineSwitched = true
 	next.Refreshed = false
+	next.ResolveRetries = 0
+	a.playForce = false
+	a.playForceTried = false
 	a.player.Set(nil)
 	a.playerInfo.Set(&next)
 	a.detailSource.Set(cand.sourceIdx)
@@ -238,6 +241,16 @@ func (a *App) handlePlaybackError(gen int64, sess *playSession, position float64
 	const earlyWindow = 15.0
 	if position >= sess.Resume+earlyWindow {
 		return false
+	}
+	// Before giving up on the line, retry the same address once in force mode:
+	// no relay, no read-ahead, no probing and a demuxer taken from the URL.
+	if !a.playForce && !a.playForceTried && shouldRetryForce(raw) {
+		a.playErrGen = gen
+		if a.retryForcePlay(sess, position) {
+			a.toast(T("正在尝试强制播放…"))
+			return true
+		}
+		a.playErrGen = 0
 	}
 	if len(planLineCandidates(sess.Sources, sess.Vod.Name, sess.SourceIdx, sess.EpIdx, a.playTried, 1)) == 0 {
 		return false
@@ -285,6 +298,64 @@ func (a *App) refreshCurrentLine(sess *playSession, position float64) bool {
 	next.Refreshed = true
 	next.LineSwitched = false
 	next.Resume = position
+	a.playForce = false
+	a.playForceTried = false
+	a.player.Set(nil)
+	a.playerInfo.Set(&next)
+	a.startPlayLoad(&next)
+	return true
+}
+
+// shouldRetryResolve reports whether a failed play lookup is worth repeating
+// on the same line: upstream timeouts, dropped connections and empty replies
+// are often transient, while "needs a parser" style errors are final.
+func shouldRetryResolve(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"timeout", "timed out", "超时", "未返回播放地址", "connection reset",
+		"connection refused", "socket", "eof", "网络", "解析失败", "503", "504", "502",
+	} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// shouldRetryForce reports whether a playback error looks like a format,
+// probe, decoder or transport problem that a permissive second attempt could
+// recover from, rather than a dead link.
+func shouldRetryForce(raw string) bool {
+	text := strings.ToLower(strings.TrimSpace(raw))
+	if text == "" {
+		return false
+	}
+	for _, marker := range []string{
+		"recognize file format", "unrecognized", "invalid data", "unsupported",
+		"not supported", "format", "codec", "demuxer", "probe", "parse",
+		"timed out", "timeout", "connection reset", "premature",
+		"no video or audio", "no audio or video", "播放启动超时",
+	} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// retryForcePlay reopens the same line and position in force mode.
+func (a *App) retryForcePlay(sess *playSession, position float64) bool {
+	if sess == nil || sess.IsLive || a.playForceTried {
+		return false
+	}
+	a.playForceTried = true
+	a.playForce = true
+	next := *sess
+	next.Resume = position
+	next.LineSwitched = false
 	a.player.Set(nil)
 	a.playerInfo.Set(&next)
 	a.startPlayLoad(&next)
