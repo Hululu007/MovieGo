@@ -17,6 +17,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"moviego/internal/danmaku"
 	"moviego/internal/doubanmeta"
 	"moviego/internal/moviego"
 	"moviego/internal/store"
@@ -89,6 +90,7 @@ type App struct {
 	svc    *moviego.Service
 	meta   *doubanmeta.Client
 	tmdb   *tmdb.Client
+	danmu  *danmaku.Client
 	loader *moviego.SourceLoader
 	win    *mygo.Window
 	tray   *mygo.Tray
@@ -207,26 +209,45 @@ type App struct {
 	folder        *ui.Signal[*folderState]
 	folderGen     atomic.Int64
 
-	playerOpen    *ui.Signal[bool]
-	playerInfo    *ui.Signal[*playSession]
-	player        *ui.Signal[*mpv.Player]
-	pStatus       *ui.Signal[playerStatus]
-	playerDur     *ui.Signal[float64]
-	pRanges       *ui.Signal[[]mpv.CacheRange]
-	playerLoading *ui.Signal[bool]
-	playerErr     *ui.Signal[string]
-	seekBusy      *ui.Signal[bool]
-	seekTarget    float64
-	seekGen       atomic.Int64
-	audioTracks   *ui.Signal[[]mpv.Track]
-	subTracks     *ui.Signal[[]mpv.Track]
-	audioTrackID  *ui.Signal[int64]
-	subTrackID    *ui.Signal[int64]
-	audioOpen     *ui.Signal[bool]
-	subOpen       *ui.Signal[bool]
-	aspectOpen    *ui.Signal[bool]
-	aspect        *ui.Signal[string]
-	playGen       atomic.Int64
+	playerOpen             *ui.Signal[bool]
+	playerInfo             *ui.Signal[*playSession]
+	player                 *ui.Signal[*mpv.Player]
+	pStatus                *ui.Signal[playerStatus]
+	playerDur              *ui.Signal[float64]
+	pRanges                *ui.Signal[[]mpv.CacheRange]
+	playerLoading          *ui.Signal[bool]
+	playerErr              *ui.Signal[string]
+	seekBusy               *ui.Signal[bool]
+	seekTarget             float64
+	seekGen                atomic.Int64
+	audioTracks            *ui.Signal[[]mpv.Track]
+	subTracks              *ui.Signal[[]mpv.Track]
+	audioTrackID           *ui.Signal[int64]
+	subTrackID             *ui.Signal[int64]
+	audioOpen              *ui.Signal[bool]
+	subOpen                *ui.Signal[bool]
+	aspectOpen             *ui.Signal[bool]
+	aspect                 *ui.Signal[string]
+	playGen                atomic.Int64
+	danmakuOn              *ui.Signal[bool]
+	danmakuSize            *ui.Signal[float64]
+	danmakuArea            *ui.Signal[float64]
+	danmakuTrack           *ui.Signal[*danmaku.Track]
+	danmakuKey             string
+	danmakuLoading         bool
+	danmakuGen             atomic.Int64
+	danmakuView            danmakuOverlay
+	danmakuManualKey       string
+	danmakuManualCandidate danmaku.Candidate
+	danmakuOpen            *ui.Signal[bool]
+	danmakuKeyword         *ui.Signal[string]
+	danmakuCandidates      *ui.Signal[[]danmaku.Candidate]
+	danmakuSearching       *ui.Signal[bool]
+	danmakuSearched        *ui.Signal[bool]
+	danmakuSearchErr       *ui.Signal[string]
+	danmakuOnlyEp          *ui.Signal[bool]
+	danmakuSearchKey       string
+	danmakuSearchGen       atomic.Int64
 	// Baseline for measuring the loading speed from the forward cache.
 	speedBaseBytes int64
 	speedBaseAt    time.Time
@@ -320,6 +341,7 @@ func New(resDir string, st *store.Store) (*App, error) {
 		svc:           moviego.NewService(bridge),
 		meta:          doubanmeta.NewClient(),
 		tmdb:          tmdb.NewClient(),
+		danmu:         danmaku.NewClient(),
 		loader:        moviego.NewSourceLoader(),
 		cacheDir:      resolveAppCacheDir(st.Dir()),
 		uiCtx:         uiCtx,
@@ -403,34 +425,45 @@ func New(resDir string, st *store.Store) (*App, error) {
 		searchFilter:    ui.NewSignal(""),
 		folder:          ui.NewSignalFunc[*folderState](nil, nil),
 
-		playerOpen:    ui.NewSignal(false),
-		playerInfo:    ui.NewSignalFunc[*playSession](nil, nil),
-		player:        ui.NewSignal[*mpv.Player](nil),
-		pStatus:       ui.NewSignal(playerStatus{}),
-		playerDur:     ui.NewSignal(0.0),
-		pRanges:       ui.NewSignalFunc[[]mpv.CacheRange](nil, nil),
-		playerLoading: ui.NewSignal(false),
-		playerErr:     ui.NewSignal(""),
-		seekBusy:      ui.NewSignal(false),
-		seekTarget:    -1,
-		audioTracks:   ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
-		subTracks:     ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
-		audioTrackID:  ui.NewSignal(int64(0)),
-		subTrackID:    ui.NewSignal(int64(0)),
-		audioOpen:     ui.NewSignal(false),
-		subOpen:       ui.NewSignal(false),
-		aspectOpen:    ui.NewSignal(false),
-		aspect:        ui.NewSignal("auto"),
-		volume:        ui.NewSignal(clamp01(settings.Volume)),
-		muted:         ui.NewSignal(settings.Muted),
-		rate:          ui.NewSignal(1.0),
-		fullscreen:    ui.NewSignal(false),
-		chromeVisible: ui.NewSignal(true),
-		autoNext:      ui.NewSignal(settings.AutoNext),
-		closeToTray:   ui.NewSignal(settings.CloseToTray),
-		pipMode:       ui.NewSignal(false),
-		introEnd:      ui.NewSignal(0.0),
-		introOpen:     ui.NewSignal(false),
+		playerOpen:        ui.NewSignal(false),
+		playerInfo:        ui.NewSignalFunc[*playSession](nil, nil),
+		player:            ui.NewSignal[*mpv.Player](nil),
+		pStatus:           ui.NewSignal(playerStatus{}),
+		playerDur:         ui.NewSignal(0.0),
+		pRanges:           ui.NewSignalFunc[[]mpv.CacheRange](nil, nil),
+		playerLoading:     ui.NewSignal(false),
+		playerErr:         ui.NewSignal(""),
+		seekBusy:          ui.NewSignal(false),
+		seekTarget:        -1,
+		audioTracks:       ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
+		subTracks:         ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
+		audioTrackID:      ui.NewSignal(int64(0)),
+		subTrackID:        ui.NewSignal(int64(0)),
+		audioOpen:         ui.NewSignal(false),
+		subOpen:           ui.NewSignal(false),
+		aspectOpen:        ui.NewSignal(false),
+		aspect:            ui.NewSignal("auto"),
+		volume:            ui.NewSignal(clamp01(settings.Volume)),
+		muted:             ui.NewSignal(settings.Muted),
+		rate:              ui.NewSignal(1.0),
+		fullscreen:        ui.NewSignal(false),
+		chromeVisible:     ui.NewSignal(true),
+		autoNext:          ui.NewSignal(settings.AutoNext),
+		closeToTray:       ui.NewSignal(settings.CloseToTray),
+		pipMode:           ui.NewSignal(false),
+		danmakuOn:         ui.NewSignal(settings.Danmaku),
+		danmakuSize:       ui.NewSignal(clampDanmakuSize(settings.DanmakuSize)),
+		danmakuArea:       ui.NewSignal(clampDanmakuArea(settings.DanmakuArea)),
+		danmakuTrack:      ui.NewSignalFunc[*danmaku.Track](nil, nil),
+		danmakuOpen:       ui.NewSignal(false),
+		danmakuKeyword:    ui.NewSignal(""),
+		danmakuCandidates: ui.NewSignalFunc[[]danmaku.Candidate](nil, nil),
+		danmakuSearching:  ui.NewSignal(false),
+		danmakuSearched:   ui.NewSignal(false),
+		danmakuSearchErr:  ui.NewSignal(""),
+		danmakuOnlyEp:     ui.NewSignal(false),
+		introEnd:          ui.NewSignal(0.0),
+		introOpen:         ui.NewSignal(false),
 
 		showSettings:   ui.NewSignal(false),
 		settingsTab:    ui.NewSignal(0),
@@ -562,6 +595,7 @@ func (a *App) restoreFromTray() {
 
 // Close releases the bridge service.
 func (a *App) Close() {
+	a.persistDanmakuStyle()
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil
@@ -2018,6 +2052,8 @@ func equalTrackList(a, b []mpv.Track) bool {
 
 // resetPlayerTracks clears the audio and subtitle track state for a new session.
 func (a *App) resetPlayerTracks() {
+	a.hideDanmakuPanel()
+	a.resetDanmaku()
 	a.audioTracks.Set(nil)
 	a.subTracks.Set(nil)
 	a.audioTrackID.Set(0)
@@ -2056,6 +2092,7 @@ func (a *App) toggleAudioPanel() {
 		a.subOpen.Set(false)
 		a.introOpen.Set(false)
 		a.aspectOpen.Set(false)
+		a.hideDanmakuPanel()
 	}
 	a.showPlayerChrome()
 }
@@ -2067,6 +2104,7 @@ func (a *App) toggleSubPanel() {
 		a.audioOpen.Set(false)
 		a.introOpen.Set(false)
 		a.aspectOpen.Set(false)
+		a.hideDanmakuPanel()
 	}
 	a.showPlayerChrome()
 }
@@ -2078,6 +2116,7 @@ func (a *App) toggleAspectPanel() {
 		a.introOpen.Set(false)
 		a.audioOpen.Set(false)
 		a.subOpen.Set(false)
+		a.hideDanmakuPanel()
 	}
 	a.showPlayerChrome()
 }
@@ -2129,6 +2168,7 @@ func (a *App) startPlayLoad(sess *playSession) {
 		flag = src.Flag
 		epURL = src.Episodes[sess.EpIdx].URL
 	}
+	a.loadDanmaku(sess)
 	a.playerLoading.Set(true)
 	hasBackup := false
 	if !sess.IsLive && sess.SourceIdx >= 0 && sess.SourceIdx < len(sess.Sources) && sess.EpIdx >= 0 && sess.EpIdx < len(sess.Sources[sess.SourceIdx].Episodes) {
@@ -2639,6 +2679,12 @@ func (a *App) persistPlaybackPrefs() {
 	_ = a.store.UpdateSettings(func(st *store.Settings) {
 		st.Volume = vol
 		st.Muted = muted
+		if a.danmakuSize != nil {
+			st.DanmakuSize = clampDanmakuSize(a.danmakuSize.Peek())
+		}
+		if a.danmakuArea != nil {
+			st.DanmakuArea = clampDanmakuArea(a.danmakuArea.Peek())
+		}
 	})
 }
 

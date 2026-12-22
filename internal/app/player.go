@@ -81,6 +81,7 @@ func (a *App) playerView() {
 		a.introEnd.Set(0)
 		a.aspectOpen.Set(false)
 		a.aspect.Set("auto")
+		a.clearDanmakuManual()
 		a.chromeHideTok++
 		a.chromeVisible.Set(true)
 		a.persistPlaybackPrefs()
@@ -106,6 +107,13 @@ func (a *App) playerView() {
 		ui.Box().Style(s.Of(
 			fillBoth, s.Position(s.Absolute), s.Top(0), s.Left(0), s.Cursor(s.CursorPointer),
 		)).OnClick(a.togglePlay)
+		ui.Show(func() bool {
+			if a.pipMode.Get() || !a.danmakuOn.Get() || a.player.Get() == nil || a.playerErr.Get() != "" || a.playerLoading.Get() {
+				return false
+			}
+			tr := a.danmakuTrack.Get()
+			return tr != nil && len(tr.Items) > 0
+		}, a.danmakuLayer)
 		ui.Show(func() bool { return a.pipMode.Get() }, a.pipChrome, a.playerChrome)
 	})
 }
@@ -198,7 +206,7 @@ func (a *App) canAutoHideChrome() bool {
 	if a.player.Get() == nil || a.playerErr.Peek() != "" || a.playerLoading.Peek() {
 		return false
 	}
-	if a.introOpen.Peek() || a.audioOpen.Peek() || a.subOpen.Peek() || a.aspectOpen.Peek() {
+	if a.introOpen.Peek() || a.audioOpen.Peek() || a.subOpen.Peek() || a.aspectOpen.Peek() || a.danmakuOpen.Peek() {
 		return false
 	}
 	st := a.pStatus.Peek()
@@ -920,6 +928,9 @@ func (a *App) playerControls(p *mpv.Player) {
 		ui.Show(func() bool { return a.aspectOpen.Get() }, func() {
 			ui.Dynamic(func() { a.aspectPanel(p) })
 		})
+		ui.Show(func() bool { return a.danmakuOpen.Get() }, func() {
+			ui.Dynamic(func() { a.danmakuPanel() })
+		})
 
 		ui.Show(func() bool { return !a.isLivePlayback() }, func() {
 			ui.Row().Style(s.Of(s.Gap(10), s.Align(s.Center))).Children(func() {
@@ -990,6 +1001,7 @@ func (a *App) playerControls(p *mpv.Player) {
 						a.audioOpen.Set(false)
 						a.subOpen.Set(false)
 						a.aspectOpen.Set(false)
+						a.hideDanmakuPanel()
 					}
 					a.showPlayerChrome()
 				})
@@ -1004,6 +1016,11 @@ func (a *App) playerControls(p *mpv.Player) {
 				ui.Button(T("字幕")).Label(T("切换字幕")).
 					Style(playerToggleButtonStyle(func() bool { return a.subOpen.Get() })).
 					OnClick(a.toggleSubPanel)
+			})
+			ui.Show(func() bool { return !a.isLivePlayback() }, func() {
+				ui.Button(T("弹幕")).Label(T("弹幕设置与搜索")).
+					Style(playerToggleButtonStyle(func() bool { return a.danmakuOpen.Get() || a.danmakuOn.Get() })).
+					OnClick(a.toggleDanmakuPanel)
 			})
 
 			ui.Button(func() string {

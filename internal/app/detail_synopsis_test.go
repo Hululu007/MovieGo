@@ -13,6 +13,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
+
+	"moviego/internal/tmdb"
 )
 
 func renderDetailWithSynopsis(t *testing.T, content string) (*App, *ui.Tester) {
@@ -64,6 +66,49 @@ func TestDetailSynopsisShowsExpandWhenTruncated(t *testing.T) {
 	}
 }
 
+func TestDetailHeroShowsTMDBRatingWhenSourceHasNone(t *testing.T) {
+	a := demoApp(t)
+	a.route.Set(routeDetail)
+	d := demoDetail()
+	d.Detail.Item.Score = ""
+	d.Vod = d.Detail.Item
+	d.TMDB = &tmdb.Detail{Rating: 7.7}
+	a.detail.Set(d)
+	tt := ui.NewTester(func() { a.View() }, 1420, 900)
+	defer tt.Close()
+	tt.Frame()
+	if !tt.HasText("评分") || !tt.HasText("7.7") {
+		t.Fatalf("hero rating missing: %v", tt.Texts())
+	}
+}
+
+func TestPosterLogoAlignsLeft(t *testing.T) {
+	img := image.NewRGBA(image.Rect(0, 0, 200, 20))
+	for y := 0; y < 20; y++ {
+		for x := 0; x < 200; x++ {
+			img.SetRGBA(x, y, color.RGBA{255, 0, 0, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	dataURL := "data:image/png;base64," + base64.StdEncoding.EncodeToString(buf.Bytes())
+	out := ui.Render(func() {
+		ui.Box().Style(s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(255, 255, 255, 255)))).Children(func() {
+			posterLogo(dataURL, 500).Style(s.Of(s.Width(360), s.Height(76)))
+		})
+	}, 360, 76, 1)
+	r, g, b, _ := out.At(4, 38).RGBA()
+	if !(r > 128 && g < 64 && b < 64) {
+		t.Fatalf("left edge = (%d,%d,%d), want red logo at left edge", r>>8, g>>8, b>>8)
+	}
+	r, g, b, _ = out.At(250, 38).RGBA()
+	if !(r > 200 && g > 200 && b > 200) {
+		t.Fatalf("unused width = (%d,%d,%d), want transparent", r>>8, g>>8, b>>8)
+	}
+}
+
 func TestPosterContainShowsWholeLogo(t *testing.T) {
 	// Four color bands, 400x20: red, green, blue, yellow.
 	img := image.NewRGBA(image.Rect(0, 0, 400, 20))
@@ -97,4 +142,3 @@ func TestPosterContainShowsWholeLogo(t *testing.T) {
 		t.Fatalf("right edge = (%d,%d,%d), want yellow (whole logo visible)", r>>8, g>>8, b>>8)
 	}
 }
-

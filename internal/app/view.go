@@ -31,6 +31,11 @@ func (a *App) View() {
 		if a.showSitePicker.Peek() || a.showDepot.Peek() {
 			return
 		}
+		if a.danmakuOpen != nil && a.danmakuOpen.Peek() {
+			a.hideDanmakuPanel()
+			a.showPlayerChrome()
+			return
+		}
 		a.closePlayer()
 	})
 	ui.Shortcut(0, ui.KeySpace, func() {
@@ -57,6 +62,11 @@ func (a *App) View() {
 		if a.playerOpen.Peek() {
 			a.muted.Set(!a.muted.Peek())
 			a.showPlayerChrome()
+		}
+	})
+	ui.Shortcut(0, ui.KeyD, func() {
+		if a.playerOpen.Peek() && !a.isLivePlayback() {
+			a.toggleDanmaku()
 		}
 	})
 	ui.Watch(a.autoNext.Get, func(v, prev bool) {

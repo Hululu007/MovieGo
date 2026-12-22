@@ -62,6 +62,7 @@ type Detail struct {
 	Title           string
 	Year            string
 	Overview        string
+	Rating          float64
 	Backdrop        string
 	Logo            string
 	Cast            []Person
@@ -230,14 +231,15 @@ type searchRow struct {
 }
 
 type detailResponse struct {
-	ID               int    `json:"id"`
-	Title            string `json:"title"`
-	Name             string `json:"name"`
-	Overview         string `json:"overview"`
-	BackdropPath     string `json:"backdrop_path"`
-	ReleaseDate      string `json:"release_date"`
-	FirstAirDate     string `json:"first_air_date"`
-	OriginalLanguage string `json:"original_language"`
+	ID               int     `json:"id"`
+	Title            string  `json:"title"`
+	Name             string  `json:"name"`
+	Overview         string  `json:"overview"`
+	VoteAverage      float64 `json:"vote_average"`
+	BackdropPath     string  `json:"backdrop_path"`
+	ReleaseDate      string  `json:"release_date"`
+	FirstAirDate     string  `json:"first_air_date"`
+	OriginalLanguage string  `json:"original_language"`
 	Seasons          []struct {
 		SeasonNumber int `json:"season_number"`
 		EpisodeCount int `json:"episode_count"`
@@ -388,6 +390,7 @@ func (c *Client) Lookup(ctx context.Context, q Query) (*Detail, error) {
 		Title:    firstNonEmpty(d.Title, d.Name, title),
 		Year:     yearOf(firstNonEmpty(d.ReleaseDate, d.FirstAirDate)),
 		Overview: strings.TrimSpace(d.Overview),
+		Rating:   d.VoteAverage,
 		Backdrop: pickBackdrop(d.Images.Backdrops, d.BackdropPath),
 		Logo:     pickLogo(d.Images.Logos, d.OriginalLanguage),
 	}

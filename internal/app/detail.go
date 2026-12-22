@@ -185,16 +185,11 @@ func (a *App) detailHero(d *detailState) {
 					logo = cur.TMDB.Logo
 				}
 				if logo != "" && posterAvailable(logo) {
-					// Wide title logos must show whole. netimage treats Fit's
-					// zero value (ui.Contain) as unset and falls back to Cover,
-					// which crops them, so use ScaleDown (same fit, no upscale).
-					posterImage(logo, netimage.Options{
-						MaxSide: 500, Placeholder: s.Transparent, Fit: ui.ScaleDown,
-					}).Style(s.Of(s.Height(76), s.Width(360), s.AlignSelf(s.Start)))
+					posterLogo(logo, 500).Style(s.Of(s.Height(92), s.Width(360), s.AlignSelf(s.Start)))
 					return
 				}
 				ui.Text(item.Name).Style(s.Of(
-					s.FontSize(40), s.FontWeight(s.Bold), s.TextColor(ovForeground),
+					s.FontSize(46), s.FontWeight(s.Bold), s.TextColor(ovForeground),
 					s.MaxLines(2), s.LineHeight(1.15),
 					ui.TextShadow(0, 2, 10, s.RGBA(11, 12, 15, 0.72)),
 				))
@@ -214,14 +209,19 @@ func (a *App) detailHero(d *detailState) {
 					ui.Box().Style(s.Of(s.Width(3), s.Height(3), s.Radius(2), s.Background(s.RGBA(255, 255, 255, 0.45))))
 				}
 				if remarksVisible(item.Remarks) {
-					ui.Text(item.Remarks).Style(s.Of(
-						s.Padding(2, 8), s.Radius(999), s.Background(ovChip),
-						s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(ovForeground), s.NoWrap(true),
-					))
+					ui.Row().Style(s.Of(
+						s.Height(24), s.PaddingX(9), s.Radius(999), s.Background(ovChip),
+						s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true),
+					)).Children(func() {
+						ui.Text(item.Remarks).Style(s.Of(
+							s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(ovForeground),
+							s.NoWrap(true), s.LineHeight(1), s.Y(-1.5),
+						))
+					})
 				}
 			})
 
-			if score := detailScore(item); score != "" {
+			if score := detailHeroScore(d); score != "" {
 				ui.Row().Style(s.Of(
 					s.Padding(4, 8), s.Radius(999), s.Background(ovStar), s.Gap(4),
 					s.Align(s.Center), s.NoShrink(true), s.AlignSelf(s.Start),
@@ -385,6 +385,28 @@ func detailSynopsisFits(content string, buttonWidth float32) bool {
 	}
 	layout := ui.ShapeText(content, s.Of(s.FontSize(14), s.LineHeight(1.55), s.MaxLines(2)), width)
 	return !layout.Truncated
+}
+
+// detailHeroScore picks the score shown in the hero: the item's own score
+// first, then the TMDB or Douban rating when the source had none.
+func detailHeroScore(d *detailState) string {
+	if d == nil {
+		return ""
+	}
+	item := d.Vod
+	if d.Detail != nil {
+		item = d.Detail.Item
+	}
+	if score := detailScore(item); score != "" {
+		return score
+	}
+	if d.TMDB != nil && d.TMDB.Rating > 0 {
+		return fmt.Sprintf("%.1f", d.TMDB.Rating)
+	}
+	if d.Meta != nil && d.Meta.HasRating && d.Meta.Rating > 0 {
+		return fmt.Sprintf("%.1f", d.Meta.Rating)
+	}
+	return ""
 }
 
 // detailScore is the numeric score of a title, without the source prefix.

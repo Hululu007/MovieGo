@@ -26,6 +26,9 @@ type Settings struct {
 	CacheLimitMB    int      `json:"cacheLimitMB,omitempty"`
 	AutoUpdate      bool     `json:"autoUpdate"`
 	CloseToTray     bool     `json:"closeToTray"`
+	Danmaku         bool     `json:"danmaku"`
+	DanmakuSize     float64  `json:"danmakuSize,omitempty"`
+	DanmakuArea     float64  `json:"danmakuArea,omitempty"`
 	SearchScope     string   `json:"searchScope"`
 	SearchSites     []string `json:"searchSites,omitempty"`
 	RememberWindow  bool     `json:"rememberWindow"`
@@ -47,6 +50,12 @@ const (
 	AppearanceDark   = "dark"
 
 	DefaultCacheLimitMB = 512
+
+	DefaultDanmakuSize = 20.0
+	MinDanmakuSize     = 14.0
+	MaxDanmakuSize     = 34.0
+	DefaultDanmakuArea = 0.75
+	MinDanmakuArea     = 0.25
 )
 
 // DefaultSettings returns the initial settings and the defaults that fill
@@ -60,6 +69,9 @@ func DefaultSettings() Settings {
 		CacheLimitMB:   DefaultCacheLimitMB,
 		AutoUpdate:     true,
 		CloseToTray:    true,
+		Danmaku:        true,
+		DanmakuSize:    DefaultDanmakuSize,
+		DanmakuArea:    DefaultDanmakuArea,
 		SearchScope:    "all",
 		RememberWindow: true,
 	}
@@ -78,6 +90,22 @@ func normalizeSettings(s *Settings) {
 	}
 	if s.CacheLimitMB <= 0 {
 		s.CacheLimitMB = DefaultCacheLimitMB
+	}
+	switch {
+	case s.DanmakuSize <= 0:
+		s.DanmakuSize = DefaultDanmakuSize
+	case s.DanmakuSize < MinDanmakuSize:
+		s.DanmakuSize = MinDanmakuSize
+	case s.DanmakuSize > MaxDanmakuSize:
+		s.DanmakuSize = MaxDanmakuSize
+	}
+	switch {
+	case s.DanmakuArea <= 0:
+		s.DanmakuArea = DefaultDanmakuArea
+	case s.DanmakuArea < MinDanmakuArea:
+		s.DanmakuArea = MinDanmakuArea
+	case s.DanmakuArea > 1:
+		s.DanmakuArea = 1
 	}
 }
 

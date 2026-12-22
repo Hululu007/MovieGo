@@ -35,6 +35,9 @@ func TestSettingsDefaultsForOldStateFile(t *testing.T) {
 	if settings.VolumeNormalize {
 		t.Fatal("VolumeNormalize should default to false")
 	}
+	if settings.DanmakuSize != DefaultDanmakuSize || settings.DanmakuArea != DefaultDanmakuArea {
+		t.Fatalf("danmaku style defaults = %v/%v", settings.DanmakuSize, settings.DanmakuArea)
+	}
 }
 
 func TestPreferencesPersist(t *testing.T) {
@@ -49,6 +52,8 @@ func TestPreferencesPersist(t *testing.T) {
 		s.VolumeNormalize = true
 		s.CacheLimitMB = 1024
 		s.AutoUpdate = false
+		s.DanmakuSize = 28
+		s.DanmakuArea = 0.5
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,6 +67,9 @@ func TestPreferencesPersist(t *testing.T) {
 	}
 	if !got.VolumeNormalize || got.CacheLimitMB != 1024 || got.AutoUpdate {
 		t.Fatalf("prefs = %+v", got)
+	}
+	if got.DanmakuSize != 28 || got.DanmakuArea != 0.5 {
+		t.Fatalf("danmaku style prefs = %v/%v", got.DanmakuSize, got.DanmakuArea)
 	}
 }
 
@@ -78,6 +86,9 @@ func TestInvalidPreferencesNormalized(t *testing.T) {
 	got := st.Settings()
 	if got.Language != LanguageChinese || got.Appearance != AppearanceLight || got.CacheLimitMB != DefaultCacheLimitMB {
 		t.Fatalf("normalized prefs = %+v", got)
+	}
+	if got.DanmakuSize != DefaultDanmakuSize || got.DanmakuArea != DefaultDanmakuArea {
+		t.Fatalf("danmaku style normalization = %v/%v", got.DanmakuSize, got.DanmakuArea)
 	}
 	if got.AutoUpdate {
 		t.Fatal("explicit autoUpdate=false was not preserved")

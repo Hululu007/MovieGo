@@ -537,6 +537,28 @@ func posterImage(pic string, opts netimage.Options) ui.Element {
 	return netimage.Image(src.URL, opts)
 }
 
+// posterLogo shows a transparent title logo inside its box, aligned to the
+// left edge so unused width stays on the right of the title.
+func posterLogo(pic string, maxSide int) ui.Element {
+	installPosterClient()
+	src := posterurl.Parse(pic)
+	opts := netimage.Options{MaxSide: maxSide, Placeholder: s.Transparent, Fit: ui.ScaleDown}
+	if src.URL == "" {
+		return posterPlaceholder(opts)
+	}
+	if strings.HasPrefix(strings.ToLower(src.URL), "data:") {
+		if img, ok := decodeDataPoster(src.URL, maxSide); ok {
+			return ui.Image(func() ui.ImageSource { return img }).Fit(ui.ScaleDown).ObjectPosition(0, 0.5).Element
+		}
+		return posterPlaceholder(opts)
+	}
+	if len(src.Headers) > 0 || src.FallbackURL != "" {
+		posterSources.put(src)
+	}
+	loader := netimage.Load(src.URL, opts)
+	return ui.Image(func() ui.ImageSource { return loader.Get() }).Fit(ui.ScaleDown).ObjectPosition(0, 0.5).Element
+}
+
 // posterAvailable reports whether pic resolves to something to load.
 func posterAvailable(pic string) bool {
 	return posterurl.Parse(pic).URL != ""
