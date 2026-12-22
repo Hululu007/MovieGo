@@ -26,6 +26,7 @@ type liveViewState struct {
 }
 
 func (a *App) livePage() {
+	installPosterClient()
 	ui.Column().Style(s.Of(fillBoth, s.MinWidth(0), s.PaddingTop(navHeight))).Draw(a.drawSearchAurora).Children(func() {
 		a.liveHeader()
 		a.liveBody()
@@ -264,20 +265,22 @@ func (a *App) liveChannelCard(ch moviego.LiveChannel, lines int) {
 		s.Hover(s.Y(-2), s.Scale(1.008), s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 12, Blur: 30, Color: colShadow})),
 	)).OnClick(func() { a.playLive(ch) }).Children(func() {
 		ui.Box().Style(s.Of(
-			s.Width(48), s.Height(48), s.Radius(12), s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
-			s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.Overflow(s.Clip), s.Position(s.Relative),
+			s.Width(40), s.Height(40), s.NoShrink(true), s.Position(s.Relative),
+			s.Align(s.Center), s.Justify(s.Center),
 			ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
 		)).Children(func() {
-			// The badge stays underneath: the logo fades in over it and a
-			// failed logo simply leaves the badge visible.
-			ui.Text(liveChannelBadge(ch.Name)).Style(s.Of(
-				s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(colInk), s.NoWrap(true),
-			))
-			if logo := liveLogoSource(ch); logo != "" {
-				// ScaleDown keeps the whole logo visible; ui.Contain (Fit 0) is
-				// treated as unset by netimage and falls back to Cover.
-				posterImage(logo, netimage.Options{MaxSide: 160, Placeholder: s.Transparent, Fit: ui.ScaleDown}).Style(absFill)
+			logo := liveLogoSource(ch)
+			if logo == "" {
+				liveChannelIcon()
+				return
 			}
+			src := netimage.Load(logo, netimage.Options{MaxSide: 160})
+			ui.Show(func() bool { return src.Get() == nil }, func() {
+				liveChannelIcon()
+			})
+			ui.Show(func() bool { return src.Get() != nil }, func() {
+				ui.Image(func() ui.ImageSource { return src.Get() }).Fit(ui.ScaleDown).Style(absFill)
+			})
 		})
 		ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {
 			ui.Text(ch.Name).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
@@ -286,47 +289,46 @@ func (a *App) liveChannelCard(ch moviego.LiveChannel, lines int) {
 	})
 }
 
+// liveChannelIcon is the fallback tile when a channel has no logo, so the
+// card still reads as something to play instead of showing clipped text.
+func liveChannelIcon() {
+	ui.Box().Style(s.Of(
+		s.Width(40), s.Height(40), s.Radius(12), s.NoShrink(true),
+		s.Background(colWash), s.Align(s.Center), s.Justify(s.Center),
+	)).Children(func() {
+		ui.Icon(icPlay).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colInk)))
+	})
+}
+
+// liveLogoMirror serves the fanmingming channel logo set from GitHub, which
+// stays reachable where the project's own domains can be DNS-polluted.
+const liveLogoMirror = "https://raw.githubusercontent.com/fanmingming/live/main/"
+
 // liveLogoSource picks a channel logo: the playlist's own logo when present,
-// else the shared live logo mirror keyed by channel name.
+// else the shared channel logo mirror keyed by channel name. Logos pointing
+// at the fanmingming domains are rewritten to the GitHub copy of the same file.
 func liveLogoSource(ch moviego.LiveChannel) string {
+	name := strings.TrimSpace(ch.Name)
 	if logo := strings.TrimSpace(ch.Logo); logo != "" {
+		if u, err := url.Parse(logo); err == nil {
+			switch strings.ToLower(u.Hostname()) {
+			case "live.fanmingming.com", "live.fanmingming.cn":
+				if p := u.EscapedPath(); strings.HasPrefix(p, "/tv/") {
+					return liveLogoMirror + strings.TrimPrefix(p, "/")
+				}
+				return liveMirrorLogo(name)
+			}
+		}
 		return logo
 	}
-	name := strings.TrimSpace(ch.Name)
+	return liveMirrorLogo(name)
+}
+
+func liveMirrorLogo(name string) string {
 	if name == "" {
 		return ""
 	}
-	return "https://live.fanmingming.com/tv/" + url.PathEscape(name) + ".png"
-}
-
-// liveChannelBadge is the short label on a channel's logo tile: the Latin
-// call sign for CCTV and similar channels, the first two runes otherwise.
-func liveChannelBadge(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return "TV"
-	}
-	var ascii []rune
-	for _, r := range name {
-		if r > 0x7f {
-			break
-		}
-		if r == '-' || r == '_' || r == ' ' || r == '+' || r == '.' {
-			break
-		}
-		ascii = append(ascii, r)
-	}
-	if len(ascii) >= 3 {
-		if len(ascii) > 4 {
-			ascii = ascii[:4]
-		}
-		return strings.ToUpper(string(ascii))
-	}
-	runes := []rune(name)
-	if len(runes) > 2 {
-		runes = runes[:2]
-	}
-	return string(runes)
+	return liveLogoMirror + "tv/" + url.PathEscape(name) + ".png"
 }
 
 func (a *App) loadLive() {
