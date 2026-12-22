@@ -17,6 +17,18 @@ if [ -z "$key" ]; then
 fi
 
 blob=$(printf '%s' "$key" | rev | base64 | tr -d '\n')
+
+if [ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]; then
+	updater_key_file="${MYGO_UPDATER_KEY_FILE:-$HOME/.config/mygo/update-keys/mygo-update.key}"
+	if [ -f "$updater_key_file" ]; then
+		MYGO_UPDATER_PRIVATE_KEY="$(cat "$updater_key_file")"
+		export MYGO_UPDATER_PRIVATE_KEY
+	else
+		echo "未找到更新签名私钥：$updater_key_file（或设置 MYGO_UPDATER_PRIVATE_KEY）" >&2
+		exit 1
+	fi
+fi
+
 platforms="linux/amd64,windows/amd64"
 if [ "$#" -gt 0 ]; then
 	platforms="$1"

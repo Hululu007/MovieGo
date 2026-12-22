@@ -6,6 +6,10 @@
   "copyright": "© 2026 MovieGo",
   "publisher": "MovieGo",
   "out": "build",
+  "updates": {
+    "publicKey": "dPnqwV/wq7dCq3dc0oRLMJQ/01vk65MpKevfB6/McoA=",
+    "github": "Starry123229/MovieGo"
+  },
   "linux": {
     "webview": false,
     "comment": "TVBox-compatible desktop video client",
