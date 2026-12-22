@@ -189,10 +189,14 @@ func (a *App) resumeBridgeAfterUpdate(wasRunning bool) {
 }
 
 func (a *App) maybeAutoCheckUpdate() {
-	if a.autoUpdate.Peek() && mygo.Updater.Enabled() && !a.updateBusy.Peek() {
-		if c := a.ctx; c != nil {
-			c.Post(func() { a.checkForUpdates(true) })
-		}
+	if !mygo.Updater.Enabled() || a.updateBusy.Peek() {
+		return
+	}
+	if c := a.ctx; c != nil {
+		// Check on every start: with automatic updates on, the new version
+		// downloads and installs at once; otherwise the top bar shows the
+		// update prompt and the user decides when to install it.
+		c.Post(func() { a.checkForUpdates(false) })
 	}
 }
 

@@ -12,6 +12,9 @@ import (
 // settingsTabConfig is the 配置源与桥接 section of the settings dialog.
 const settingsTabConfig = 5
 
+// settingsTabUpdate is the 更新 section of the settings dialog.
+const settingsTabUpdate = 4
+
 var settingsTabIcons = []*ui.SVG{icSettings, icPlay, icFolder, icSparkles, icRefresh, icLink}
 
 func settingsTabTitle(tab int) string {

@@ -262,6 +262,7 @@ func (a *App) topNav() {
 		a.navBrand()
 		a.navTabs()
 		ui.Box().Style(s.Grow(1))
+		a.navUpdateBadge()
 		a.navSearch()
 		ui.Box().Style(s.Grow(1))
 		a.navActions()
@@ -471,6 +472,67 @@ func (a *App) navActions() {
 		}, T("切换外观"), func() { a.toggleAppearance() })
 		a.navIconButton(icSettings, T("设置"), func() { a.openSettings() })
 		a.navWindowButtons()
+	})
+}
+
+// navUpdateBadge shows that a newer version was found, next to the search
+// box in the top bar. Clicking it opens the update section of the settings.
+func (a *App) navUpdateBadge() {
+	visible := func() bool {
+		if a.updateAvail.Get() == "" {
+			return false
+		}
+		switch a.updateState.Get() {
+		case "available", "downloading", "installing":
+			return true
+		}
+		return false
+	}
+	ui.Show(visible, func() {
+		ver := a.updateAvail.Get()
+		label := fmt.Sprintf(T("发现新版本 %s"), ver)
+		ui.Button("").Label(label).Style(s.Of(
+			s.Height(30), s.Padding(0, 12), s.Radius(999), s.BorderWidth(1),
+			s.Gap(7), s.Align(s.Center), s.NoShrink(true), s.Cursor(s.CursorPointer),
+			ui.Animate(softMotion),
+			s.Dynamic(func() s.Attr {
+				if a.navOnHero() {
+					return s.Of(
+						s.Background(ovFill), s.BorderColor(ovLine),
+						s.Hover(s.Background(ovFillHover)),
+					)
+				}
+				return s.Of(
+					s.Background(colPanel), s.BorderColor(colLine),
+					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
+					s.Hover(s.Background(colRaise), s.BorderColor(colLineHi)),
+				)
+			}),
+		)).OnClick(func() {
+			a.openSettings(settingsTabUpdate)
+		}).Children(func() {
+			ui.Box().Style(s.Of(
+				s.Width(7), s.Height(7), s.Radius(999), s.Background(colGreen), s.NoShrink(true),
+			))
+			ui.Text(label).Style(s.Of(
+				s.FontSize(12.5), s.FontWeight(s.Medium), s.NoWrap(true),
+				s.TextColor(func() style.Color {
+					if a.navOnHero() {
+						return ovForeground
+					}
+					return colText
+				}),
+			))
+			ui.Icon(icDown).Style(s.Of(
+				s.Width(13), s.Height(13),
+				s.TextColor(func() style.Color {
+					if a.navOnHero() {
+						return ovForeground
+					}
+					return colMuted
+				}),
+			))
+		})
 	})
 }
 
