@@ -23,6 +23,7 @@ const browserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 
 // Person is one director or cast member.
 type Person struct {
+	ID       string
 	Name     string
 	Role     string
 	Portrait string
@@ -78,6 +79,8 @@ type Client struct {
 	stills     *memo[string]
 	introsOnce sync.Once
 	intros     *memo[string]
+	celebsOnce sync.Once
+	celebs     *memo[*Celebrity]
 }
 
 type cacheEntry struct {
@@ -220,9 +223,10 @@ type detailResponse struct {
 }
 
 type castPerson struct {
-	Name            string `json:"name"`
-	Character       string `json:"character"`
-	SimpleCharacter string `json:"simple_character"`
+	ID              flexText `json:"id"`
+	Name            string   `json:"name"`
+	Character       string   `json:"character"`
+	SimpleCharacter string   `json:"simple_character"`
 	Avatar          struct {
 		Large  string `json:"large"`
 		Normal string `json:"normal"`
@@ -507,7 +511,7 @@ func castPeople(rows []castPerson, limit int) []Person {
 		if role == "" {
 			role = cleanRole(row.SimpleCharacter)
 		}
-		out = append(out, Person{Name: name, Role: role, Portrait: portrait})
+		out = append(out, Person{ID: strings.TrimSpace(string(row.ID)), Name: name, Role: role, Portrait: portrait})
 		if limit > 0 && len(out) >= limit {
 			break
 		}

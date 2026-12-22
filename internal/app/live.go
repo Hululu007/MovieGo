@@ -274,7 +274,9 @@ func (a *App) liveChannelCard(ch moviego.LiveChannel, lines int) {
 				s.FontSize(11), s.FontWeight(s.Bold), s.TextColor(colInk), s.NoWrap(true),
 			))
 			if logo := liveLogoSource(ch); logo != "" {
-				posterImage(logo, netimage.Options{MaxSide: 160, Placeholder: s.Transparent, Fit: ui.Contain}).Style(absFill)
+				// ScaleDown keeps the whole logo visible; ui.Contain (Fit 0) is
+				// treated as unset by netimage and falls back to Cover.
+				posterImage(logo, netimage.Options{MaxSide: 160, Placeholder: s.Transparent, Fit: ui.ScaleDown}).Style(absFill)
 			}
 		})
 		ui.Column().Style(s.Of(s.Grow(1), s.MinWidth(0), s.Gap(3))).Children(func() {

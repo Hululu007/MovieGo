@@ -19,6 +19,7 @@ import (
 
 	"moviego/internal/doubanmeta"
 	"moviego/internal/moviego"
+	"moviego/internal/store"
 	"moviego/internal/tmdb"
 )
 
@@ -184,9 +185,12 @@ func (a *App) detailHero(d *detailState) {
 					logo = cur.TMDB.Logo
 				}
 				if logo != "" && posterAvailable(logo) {
+					// Wide title logos must show whole. netimage treats Fit's
+					// zero value (ui.Contain) as unset and falls back to Cover,
+					// which crops them, so use ScaleDown (same fit, no upscale).
 					posterImage(logo, netimage.Options{
-						MaxSide: 500, Placeholder: s.Transparent, Fit: ui.Contain,
-					}).Style(s.Of(s.Height(76), s.Width(196), s.AlignSelf(s.Start)))
+						MaxSide: 500, Placeholder: s.Transparent, Fit: ui.ScaleDown,
+					}).Style(s.Of(s.Height(76), s.Width(360), s.AlignSelf(s.Start)))
 					return
 				}
 				ui.Text(item.Name).Style(s.Of(
@@ -232,6 +236,8 @@ func (a *App) detailHero(d *detailState) {
 			if content == "" {
 				content = T("暂无详细简介。")
 			}
+			// Hide the expand button when the synopsis already fits in full.
+			showToggle := !detailSynopsisFits(content, detailSynopsisButtonWidth())
 			ui.Row().Style(s.Of(s.Gap(8), s.Align(s.End), s.MaxWidth(520))).Children(func() {
 				ui.Text(content).Style(s.Of(
 					s.FontSize(14), s.TextColor(ovForeground), s.LineHeight(1.55),
@@ -244,18 +250,20 @@ func (a *App) detailHero(d *detailState) {
 						return s.Of(s.MaxLines(2))
 					}),
 				))
-				ui.Button("").Label(T("展开")).Style(s.Of(
-					s.MinWidth(32), s.Height(32), s.PaddingX(12), s.Radius(999), s.Background(ovChip),
-					s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
-					ui.Animate(softMotion),
-					s.Hover(s.Background(ovFillHover), s.Scale(1.04)),
-				)).OnClick(func() { a.detailExpanded.Set(!a.detailExpanded.Peek()) }).Children(func() {
-					ui.Text(func() string {
-						if a.detailExpanded.Get() {
-							return T("收起")
-						}
-						return T("展开")
-					}).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(ovForeground), s.NoWrap(true)))
+				ui.Show(func() bool { return showToggle || a.detailExpanded.Get() }, func() {
+					ui.Button("").Label(T("展开")).Style(s.Of(
+						s.MinWidth(32), s.Height(32), s.PaddingX(12), s.Radius(999), s.Background(ovChip),
+						s.Align(s.Center), s.Justify(s.Center), s.Cursor(s.CursorPointer),
+						ui.Animate(softMotion),
+						s.Hover(s.Background(ovFillHover), s.Scale(1.04)),
+					)).OnClick(func() { a.detailExpanded.Set(!a.detailExpanded.Peek()) }).Children(func() {
+						ui.Text(func() string {
+							if a.detailExpanded.Get() {
+								return T("收起")
+							}
+							return T("展开")
+						}).Style(s.Of(s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(ovForeground), s.NoWrap(true)))
+					})
 				})
 			})
 
@@ -348,6 +356,35 @@ func detailSynopsis(d *detailState) string {
 		return ""
 	}
 	return content
+}
+
+// detailSynopsisButtonWidth is the width the expand/collapse button takes
+// beside the synopsis: its label plus horizontal padding, never under 32 DIPs.
+func detailSynopsisButtonWidth() float32 {
+	styleAttr := s.Of(s.FontSize(13), s.FontWeight(s.Medium))
+	w := ui.ShapeText(T("展开"), styleAttr, 0).Width
+	if cw := ui.ShapeText(T("收起"), styleAttr, 0).Width; cw > w {
+		w = cw
+	}
+	w += 24
+	if w < 32 {
+		w = 32
+	}
+	return w
+}
+
+// detailSynopsisFits reports whether content shows fully in the two collapsed
+// lines beside the expand button, so the button can be hidden.
+func detailSynopsisFits(content string, buttonWidth float32) bool {
+	if strings.TrimSpace(content) == "" {
+		return true
+	}
+	width := float32(520) - 8 - buttonWidth
+	if width < 80 {
+		width = 80
+	}
+	layout := ui.ShapeText(content, s.Of(s.FontSize(14), s.LineHeight(1.55), s.MaxLines(2)), width)
+	return !layout.Truncated
 }
 
 // detailScore is the numeric score of a title, without the source prefix.
@@ -757,68 +794,85 @@ func (a *App) castTab(d *detailState) {
 				ui.Text(T("主演：") + actor).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.LineHeight(1.6)))
 			}
 		})
-		if cur := a.detail.Peek(); cur != nil && cur.TMDB != nil && len(cur.TMDB.Cast) > 0 {
-			castSection(tmdbCast(cur.TMDB.Cast))
-		} else if d.Meta != nil && len(d.Meta.Cast) > 0 {
-			castSection(d.Meta.Cast)
-		}
-	})
-}
-
-func tmdbCast(rows []tmdb.Person) []doubanmeta.Person {
-	out := make([]doubanmeta.Person, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, doubanmeta.Person{Name: row.Name, Role: row.Role, Portrait: row.Portrait})
-	}
-	return out
-}
-
-// recommendationsTab shows similar titles from TMDB, falling back to
-// Douban's recommendation list when TMDB is unavailable.
-func (a *App) recommendationsTab(d *detailState) {
-	if cur := a.detail.Peek(); cur != nil {
-		d = cur
-	}
-	ui.Column().Style(s.Of(s.PaddingTop(20), s.MinWidth(0))).Children(func() {
-		sectionHeading(T("相似推荐"), "")
-		if len(d.Recs) == 0 {
-			ui.Text(T("暂无相似推荐")).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.PaddingTop(8)))
-			return
-		}
-		ui.Row().Style(s.Of(s.Wrap(true), s.Gap(18), s.PaddingTop(4), s.PaddingBottom(12), s.MinWidth(0))).Children(func() {
-			for _, rec := range d.Recs {
-				r := rec
-				ui.Column().Style(s.Of(
-					s.Width(146), s.Gap(8), s.NoShrink(true), s.Cursor(s.CursorPointer),
-					ui.Animate(cardMotion),
-					s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
-					s.Hover(s.Y(-3), s.Scale(1.015)),
-				)).OnClick(func() { a.searchByTitle(r.Title) }).Children(func() {
-					ui.Box().Style(s.Of(
-						s.Width(146), s.Height(208), s.Radius(12), s.Overflow(s.Clip),
-						s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
-						s.Position(s.Relative),
-						s.Shadow(s.BoxShadow{Y: 1, Blur: 3, Color: colShadow}),
-						s.Hover(s.BorderColor(colLineHi), s.Shadow(s.BoxShadow{Y: 14, Blur: 34, Color: colShadow})),
-					)).Children(func() {
-						if posterAvailable(r.Poster) {
-							posterImage(r.Poster, netimage.Options{MaxSide: 420, Placeholder: colCard, Fit: ui.Cover}).Style(s.Of(
-								absFill, ui.Animate(softMotion), s.Hover(s.Scale(1.06)),
-							))
-						}
-					})
-					ui.Text(r.Title).Style(s.Of(s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText), s.MaxLines(1)))
-					if r.Year != "" {
-						ui.Text(r.Year).Style(s.Of(s.FontSize(12), s.TextColor(colFaint), s.MaxLines(1)))
-					}
-				})
+		ui.Dynamic(func() {
+			cur := a.detail.Get()
+			if cur == nil {
+				cur = d
+			}
+			if cur.TMDB != nil && len(cur.TMDB.Cast) > 0 {
+				castSection(tmdbCast(cur.TMDB.Cast, cur.Meta), a.openActor)
+			} else if cur.Meta != nil && len(cur.Meta.Cast) > 0 {
+				castSection(doubanCast(cur.Meta.Cast), a.openActor)
 			}
 		})
 	})
 }
 
-// castSection renders the Douban cast rail: portraits, names and roles.
-func castSection(cast []doubanmeta.Person) {
+func tmdbCast(rows []tmdb.Person, meta *doubanmeta.Detail) []castMember {
+	out := make([]castMember, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, castMember{
+			TMDBID:   row.ID,
+			Name:     row.Name,
+			Role:     castRole(row.Name, row.Role, meta),
+			Portrait: row.Portrait,
+		})
+	}
+	return out
+}
+
+func doubanCast(rows []doubanmeta.Person) []castMember {
+	out := make([]castMember, 0, len(rows))
+	for _, row := range rows {
+		role := strings.TrimSpace(row.Role)
+		if uiLang != store.LanguageEnglish && role != "" && !hasNonASCIILetter(role) {
+			role = ""
+		}
+		out = append(out, castMember{DoubanID: row.ID, Name: row.Name, Role: role, Portrait: row.Portrait})
+	}
+	return out
+}
+
+// recommendationsTab shows similar titles from TMDB, falling back to
+// Douban's recommendation list when TMDB is unavailable. Its cards match the
+// library cards: they turn over under the pointer with the synopsis.
+func (a *App) recommendationsTab(d *detailState) {
+	ui.Column().Style(s.Of(s.PaddingTop(20), s.MinWidth(0))).Children(func() {
+		sectionHeading(T("相似推荐"), "")
+		ui.Dynamic(func() {
+			cur := a.detail.Get()
+			if cur == nil {
+				cur = d
+			}
+			if len(cur.Recs) == 0 {
+				ui.Text(T("暂无相似推荐")).Style(s.Of(s.FontSize(13), s.TextColor(colMuted), s.PaddingTop(8)))
+				return
+			}
+			ui.Box().Style(s.Of(
+				s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(168))), s.Gap(18),
+				s.PaddingTop(4), s.PaddingBottom(12), s.MinWidth(0),
+			)).Children(func() {
+				for _, rec := range cur.Recs {
+					r := rec
+					v := moviego.VodItem{
+						Name:    r.Title,
+						Year:    r.Year,
+						Pic:     r.Poster,
+						Content: strings.TrimSpace(r.Overview),
+					}
+					if r.VoteAverage > 0 {
+						v.Score = fmt.Sprintf("%.1f", r.VoteAverage)
+					}
+					a.posterCard(v, false, func() { a.searchByTitle(r.Title) })
+				}
+			})
+		})
+	})
+}
+
+// castSection renders the cast rail: portraits, names and roles. Clicking a
+// member opens that person's profile.
+func castSection(cast []castMember, onPick func(castMember)) {
 	shown := cast
 	if len(shown) > 24 {
 		shown = shown[:24]
@@ -826,12 +880,17 @@ func castSection(cast []doubanmeta.Person) {
 	scroll := ui.NewScrollState()
 	drag := newHorizontalDrag(scroll)
 	ui.Row().TrackScroll(scroll).Style(s.Of(s.Overflow(s.ScrollX), s.Gap(14), s.PaddingY(4), s.MinWidth(0))).OnPointer(drag.onPointer).Scrollbars(false).Children(func() {
-		for _, person := range shown {
-			p := person
-			ui.Column().Style(s.Of(
-				s.Width(72), s.Align(s.Center), s.Gap(8), s.NoShrink(true),
+		for _, member := range shown {
+			p := member
+			item := ui.Column().Style(s.Of(
+				s.Width(72), s.Align(s.Center), s.Gap(8), s.NoShrink(true), s.Cursor(s.CursorPointer),
 				ui.Animate(cardMotion), s.Hover(s.Y(-3), s.Scale(1.03)),
-			)).Children(func() {
+			))
+			drag.bind(item, func() {
+				if onPick != nil {
+					onPick(p)
+				}
+			}).Children(func() {
 				ui.Box().Style(s.Of(
 					s.Width(64), s.Height(64), s.Radius(999), s.Overflow(s.Clip),
 					s.Background(colRaise), s.Align(s.Center), s.Justify(s.Center),
@@ -1241,7 +1300,11 @@ func (a *App) loadDoubanRecommendations(gen int64, meta *doubanmeta.Detail) {
 			if row.Title == "" {
 				continue
 			}
-			recs = append(recs, tmdb.Recommendation{Title: row.Title, Year: row.Year, Poster: row.Cover})
+			rec := tmdb.Recommendation{Title: row.Title, Year: row.Year, Poster: row.Cover}
+			if row.HasRating {
+				rec.VoteAverage = row.Rating
+			}
+			recs = append(recs, rec)
 		}
 		if len(recs) == 0 {
 			return

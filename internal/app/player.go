@@ -69,6 +69,7 @@ func (a *App) playerView() {
 		a.pStatus.Set(playerStatus{})
 		a.playerDur.Set(0)
 		a.speedBaseBytes, a.speedBaseAt = 0, time.Time{}
+		a.clearSeekBusy()
 		a.resetPlayerTracks()
 		if a.pipMode.Peek() {
 			a.exitPip()
@@ -272,7 +273,9 @@ func (a *App) seekRelative(delta float64) {
 	}
 	st := a.pStatus.Peek()
 	if st.Duration <= 0 {
-		_ = p.SeekRelative(time.Duration(delta * float64(time.Second)))
+		if err := p.SeekRelative(time.Duration(delta * float64(time.Second))); err == nil {
+			a.beginSeek(st.Position + delta)
+		}
 		return
 	}
 	pos := st.Position + delta
@@ -282,7 +285,9 @@ func (a *App) seekRelative(delta float64) {
 	if pos > st.Duration {
 		pos = st.Duration
 	}
-	_ = p.Seek(time.Duration(pos * float64(time.Second)))
+	if err := p.Seek(time.Duration(pos * float64(time.Second))); err == nil {
+		a.beginSeek(pos)
+	}
 }
 
 var playerCenterOverlay = s.Of(
@@ -421,43 +426,7 @@ func (a *App) playerChrome() {
 		})
 
 		// Buffering
-		ui.Show(func() bool {
-			if a.player.Get() == nil || a.playerErr.Get() != "" || a.playerLoading.Get() {
-				return false
-			}
-			st := a.pStatus.Get()
-			if st.ErrMsg != "" {
-				return false
-			}
-			return st.Buffering || st.State == mpv.StateLoading
-		}, func() {
-			ui.Column().Style(playerCenterOverlay).Children(func() {
-				ui.Row().Style(s.Of(
-					s.Padding(12, 20), s.Gap(10), s.Align(s.Center),
-					ui.Animate(softMotion),
-					s.Enter(s.Opacity(0), s.Y(8)),
-				)).Children(func() {
-					ui.Spinner().Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
-					ui.Text(func() string {
-						st := a.pStatus.Get()
-						// Before mpv reads its first byte (connecting, resolving
-						// redirects) there is no throughput to report yet; say so
-						// instead of showing a misleading 0 B/s.
-						if st.Speed <= 0 {
-							if st.State == mpv.StateLoading {
-								return T("正在连接…")
-							}
-							return T("缓冲中…")
-						}
-						parts := []string{T("缓冲中…"), formatBytes(st.Speed) + "/s"}
-						if st.CacheDuration > 0 {
-							parts = append(parts, fmt.Sprintf(T("已缓冲 %.0f 秒"), st.CacheDuration))
-						}
-						return strings.Join(parts, " · ")
-					}).Style(s.Of(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.9)), s.FontWeight(s.Medium)))
-				})
-			})
-		})
+		a.bufferingOverlay()
 
 		// Bottom controls
 		ui.Show(func() bool { return a.playerChromeShown() && a.player.Get() != nil && a.playerErr.Get() == "" }, func() {
@@ -1064,6 +1033,44 @@ func (a *App) playerControls(p *mpv.Player) {
 
 // seekControl draws the played portion and buffered ranges and handles
 // scrubbing directly: fast keyframe seeks while dragging, exact seek on release.
+// bufferingOverlay shows the buffering spinner when mpv waits for data or a
+// seek is still landing.
+func (a *App) bufferingOverlay() {
+	ui.Show(func() bool {
+		if a.player.Get() == nil || a.playerErr.Get() != "" || a.playerLoading.Get() {
+			return false
+		}
+		st := a.pStatus.Get()
+		if st.ErrMsg != "" {
+			return false
+		}
+		return st.Buffering || st.State == mpv.StateLoading || a.seekBusy.Get()
+	}, func() {
+		ui.Column().Style(playerCenterOverlay).Children(func() {
+			ui.Row().Style(s.Of(
+				s.Padding(12, 20), s.Gap(10), s.Align(s.Center),
+				ui.Animate(softMotion),
+				s.Enter(s.Opacity(0), s.Y(8)),
+			)).Children(func() {
+				ui.Spinner().Style(s.Of(s.Width(18), s.Height(18), s.TextColor(ovForeground)))
+				ui.Text(func() string {
+					st := a.pStatus.Get()
+					// Before mpv reads its first byte (connecting, resolving
+					// redirects) there is no throughput to report yet; say so
+					// instead of showing a misleading 0 B/s.
+					if st.Speed <= 0 {
+						if st.State == mpv.StateLoading {
+							return T("正在连接…")
+						}
+						return T("缓冲中…")
+					}
+					return T("缓冲中…") + " · " + formatBytes(st.Speed) + "/s"
+				}).Style(s.Of(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.9)), s.FontWeight(s.Medium)))
+			})
+		})
+	})
+}
+
 func (a *App) seekControl(p *mpv.Player, seekPos *ui.Signal[float64], drag *seekDragState) {
 	bar := ui.Box().Style(s.Of(
 		s.Grow(1), s.MinWidth(120), s.Height(22), s.PaddingX(7), s.Cursor(s.CursorPointer),
@@ -1093,7 +1100,9 @@ func (a *App) seekControl(p *mpv.Player, seekPos *ui.Signal[float64], drag *seek
 			seekPos.Set(drag.pos)
 			if p != nil && time.Since(drag.lastFast) >= 90*time.Millisecond {
 				drag.lastFast = time.Now()
-				_ = p.SeekFast(time.Duration(drag.pos * float64(time.Second)))
+				if err := p.SeekFast(time.Duration(drag.pos * float64(time.Second))); err == nil {
+					a.beginSeek(drag.pos)
+				}
 			}
 			bar.Repaint()
 		}
@@ -1120,7 +1129,9 @@ func (a *App) seekControl(p *mpv.Player, seekPos *ui.Signal[float64], drag *seek
 			a.showPlayerChrome()
 			drag.dragging = false
 			if drag.hasPos && p != nil {
-				_ = p.Seek(time.Duration(drag.pos * float64(time.Second)))
+				if err := p.Seek(time.Duration(drag.pos * float64(time.Second))); err == nil {
+					a.beginSeek(drag.pos)
+				}
 			}
 			if drag.hasPos {
 				target := drag.pos

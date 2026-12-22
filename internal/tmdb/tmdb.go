@@ -31,6 +31,7 @@ const (
 
 // Person is one cast member with a TMDB portrait.
 type Person struct {
+	ID       int
 	Name     string
 	Role     string
 	Portrait string
@@ -45,11 +46,13 @@ type Episode struct {
 
 // Recommendation is one similar title returned by TMDB.
 type Recommendation struct {
-	ID     int
-	Kind   string
-	Title  string
-	Year   string
-	Poster string
+	ID          int
+	Kind        string
+	Title       string
+	Year        string
+	Poster      string
+	Overview    string
+	VoteAverage float64
 }
 
 // Detail is the TMDB metadata collected for one film or series.
@@ -80,19 +83,26 @@ type cacheEntry struct {
 
 // Client is a small cached TMDB client.
 type Client struct {
-	http  *http.Client
-	base  string
-	key   string
-	now   func() time.Time
-	mu    sync.Mutex
-	cache map[string]cacheEntry
-	seMu  sync.Mutex
-	seSon map[string]seasonEntry
+	http   *http.Client
+	base   string
+	key    string
+	now    func() time.Time
+	mu     sync.Mutex
+	cache  map[string]cacheEntry
+	seMu   sync.Mutex
+	seSon  map[string]seasonEntry
+	pmu    sync.Mutex
+	people map[int]personEntry
 }
 
 type seasonEntry struct {
 	rows  map[int]Episode
 	until time.Time
+}
+
+type personEntry struct {
+	detail *PersonDetail
+	until  time.Time
 }
 
 // packagedAPIKey is filled at build time with an obfuscated key blob through
@@ -133,12 +143,13 @@ func NewClient() *Client {
 		key = userEnvKey()
 	}
 	return &Client{
-		http:  &http.Client{Timeout: 15 * time.Second},
-		base:  defaultBaseURL,
-		key:   key,
-		now:   time.Now,
-		cache: map[string]cacheEntry{},
-		seSon: map[string]seasonEntry{},
+		http:   &http.Client{Timeout: 15 * time.Second},
+		base:   defaultBaseURL,
+		key:    key,
+		now:    time.Now,
+		cache:  map[string]cacheEntry{},
+		seSon:  map[string]seasonEntry{},
+		people: map[int]personEntry{},
 	}
 }
 
@@ -237,6 +248,7 @@ type detailResponse struct {
 	} `json:"images"`
 	Credits struct {
 		Cast []struct {
+			ID          int    `json:"id"`
 			Name        string `json:"name"`
 			Character   string `json:"character"`
 			ProfilePath string `json:"profile_path"`
@@ -259,15 +271,17 @@ type imageRow struct {
 }
 
 type recRow struct {
-	ID           int    `json:"id"`
-	MediaType    string `json:"media_type"`
-	Title        string `json:"title"`
-	Name         string `json:"name"`
-	OriginalName string `json:"original_name"`
-	OriginalTit  string `json:"original_title"`
-	ReleaseDate  string `json:"release_date"`
-	FirstAirDate string `json:"first_air_date"`
-	PosterPath   string `json:"poster_path"`
+	ID           int     `json:"id"`
+	MediaType    string  `json:"media_type"`
+	Title        string  `json:"title"`
+	Name         string  `json:"name"`
+	OriginalName string  `json:"original_name"`
+	OriginalTit  string  `json:"original_title"`
+	ReleaseDate  string  `json:"release_date"`
+	FirstAirDate string  `json:"first_air_date"`
+	PosterPath   string  `json:"poster_path"`
+	Overview     string  `json:"overview"`
+	VoteAverage  float64 `json:"vote_average"`
 }
 
 type seasonResponse struct {
@@ -387,6 +401,7 @@ func (c *Client) Lookup(ctx context.Context, q Query) (*Detail, error) {
 			portrait = imageBaseURL + "/w185" + p
 		}
 		detail.Cast = append(detail.Cast, Person{
+			ID:       row.ID,
 			Name:     name,
 			Role:     strings.TrimSpace(row.Character),
 			Portrait: portrait,
@@ -422,11 +437,13 @@ func (c *Client) Lookup(ctx context.Context, q Query) (*Detail, error) {
 				poster = imageBaseURL + "/w342" + p
 			}
 			detail.Recommendations = append(detail.Recommendations, Recommendation{
-				ID:     row.ID,
-				Kind:   kind,
-				Title:  title,
-				Year:   yearOf(firstNonEmpty(row.ReleaseDate, row.FirstAirDate)),
-				Poster: poster,
+				ID:          row.ID,
+				Kind:        kind,
+				Title:       title,
+				Year:        yearOf(firstNonEmpty(row.ReleaseDate, row.FirstAirDate)),
+				Poster:      poster,
+				Overview:    strings.TrimSpace(row.Overview),
+				VoteAverage: row.VoteAverage,
 			})
 		}
 	}
@@ -477,6 +494,194 @@ func (c *Client) Season(ctx context.Context, tvID, season int) (map[int]Episode,
 	}
 	c.seasonPut(key, out)
 	return out, nil
+}
+
+// PersonWork is one acting credit of a person.
+type PersonWork struct {
+	ID        int
+	Kind      string // "movie" or "tv"
+	Title     string
+	Year      string
+	Character string
+	Poster    string
+	Rating    float64
+}
+
+// PersonDetail is the biography and acting credits of one person.
+type PersonDetail struct {
+	ID           int
+	Name         string
+	AlsoKnownAs  []string
+	Biography    string
+	Birthday     string
+	Deathday     string
+	Gender       int
+	PlaceOfBirth string
+	Department   string
+	Profile      string
+	Works        []PersonWork
+}
+
+type personResponse struct {
+	ID                 int      `json:"id"`
+	Name               string   `json:"name"`
+	AlsoKnownAs        []string `json:"also_known_as"`
+	Biography          string   `json:"biography"`
+	Birthday           string   `json:"birthday"`
+	Deathday           string   `json:"deathday"`
+	Gender             int      `json:"gender"`
+	PlaceOfBirth       string   `json:"place_of_birth"`
+	KnownForDepartment string   `json:"known_for_department"`
+	ProfilePath        string   `json:"profile_path"`
+	CombinedCredits    struct {
+		Cast []personCreditRow `json:"cast"`
+	} `json:"combined_credits"`
+}
+
+type personCreditRow struct {
+	ID           int     `json:"id"`
+	MediaType    string  `json:"media_type"`
+	Title        string  `json:"title"`
+	Name         string  `json:"name"`
+	Character    string  `json:"character"`
+	PosterPath   string  `json:"poster_path"`
+	ReleaseDate  string  `json:"release_date"`
+	FirstAirDate string  `json:"first_air_date"`
+	Popularity   float64 `json:"popularity"`
+	VoteAverage  float64 `json:"vote_average"`
+	VoteCount    int     `json:"vote_count"`
+	Adult        bool    `json:"adult"`
+}
+
+// Person returns the biography and acting credits of a person by TMDB id.
+func (c *Client) Person(ctx context.Context, id int) (*PersonDetail, error) {
+	if !c.Enabled() || id <= 0 {
+		return nil, nil
+	}
+	if d := c.personGet(id); d != nil {
+		return d, nil
+	}
+	params := url.Values{}
+	params.Set("append_to_response", "combined_credits")
+	var resp personResponse
+	if err := c.getJSON(ctx, "person/"+strconv.Itoa(id), params, &resp); err != nil {
+		return nil, err
+	}
+	out := &PersonDetail{
+		ID:           resp.ID,
+		Name:         strings.TrimSpace(resp.Name),
+		AlsoKnownAs:  cleanNames(resp.AlsoKnownAs),
+		Biography:    strings.TrimSpace(resp.Biography),
+		Birthday:     strings.TrimSpace(resp.Birthday),
+		Deathday:     strings.TrimSpace(resp.Deathday),
+		Gender:       resp.Gender,
+		PlaceOfBirth: strings.TrimSpace(resp.PlaceOfBirth),
+		Department:   strings.TrimSpace(resp.KnownForDepartment),
+	}
+	if out.ID == 0 {
+		out.ID = id
+	}
+	if p := strings.TrimSpace(resp.ProfilePath); p != "" {
+		out.Profile = imageBaseURL + "/w342" + p
+	}
+	out.Works = personWorks(resp.CombinedCredits.Cast)
+	c.personPut(id, out)
+	return out, nil
+}
+
+func cleanNames(rows []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, row := range rows {
+		name := strings.TrimSpace(row)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+// personWorks picks the best known acting credits, most popular first.
+func personWorks(rows []personCreditRow) []PersonWork {
+	type scored struct {
+		work  PersonWork
+		score float64
+		votes int
+		order int
+	}
+	seen := map[string]bool{}
+	var list []scored
+	for i, row := range rows {
+		kind := strings.TrimSpace(row.MediaType)
+		if row.Adult || (kind != "movie" && kind != "tv") || row.ID <= 0 {
+			continue
+		}
+		title := firstNonEmpty(row.Title, row.Name)
+		if title == "" {
+			continue
+		}
+		key := kind + ":" + strconv.Itoa(row.ID)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		poster := ""
+		if p := strings.TrimSpace(row.PosterPath); p != "" {
+			poster = imageBaseURL + "/w185" + p
+		}
+		list = append(list, scored{
+			work: PersonWork{
+				ID:        row.ID,
+				Kind:      kind,
+				Title:     title,
+				Year:      yearOf(firstNonEmpty(row.ReleaseDate, row.FirstAirDate)),
+				Character: strings.TrimSpace(row.Character),
+				Poster:    poster,
+				Rating:    row.VoteAverage,
+			},
+			score: row.Popularity,
+			votes: row.VoteCount,
+			order: i,
+		})
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		if list[i].score != list[j].score {
+			return list[i].score > list[j].score
+		}
+		if list[i].votes != list[j].votes {
+			return list[i].votes > list[j].votes
+		}
+		return list[i].order < list[j].order
+	})
+	if len(list) > 12 {
+		list = list[:12]
+	}
+	out := make([]PersonWork, 0, len(list))
+	for _, item := range list {
+		out = append(out, item.work)
+	}
+	return out
+}
+
+func (c *Client) personGet(id int) *PersonDetail {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	e, ok := c.people[id]
+	if !ok || c.now().After(e.until) {
+		return nil
+	}
+	return e.detail
+}
+
+func (c *Client) personPut(id int, d *PersonDetail) {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	if c.people == nil {
+		c.people = map[int]personEntry{}
+	}
+	c.people[id] = personEntry{detail: d, until: c.now().Add(30 * time.Minute)}
 }
 
 func matchesAny(names []string, norm string) bool {

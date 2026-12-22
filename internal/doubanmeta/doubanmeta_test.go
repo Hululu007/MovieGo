@@ -47,8 +47,8 @@ func TestLookupEnrichesFromDoubanAPI(t *testing.T) {
 			_, _ = io.WriteString(w, `{"id":"27195020","type":"tv","title":"陈情令","year":"2019","intro":"十六年前，天下五分……","genres":["剧情","古装"],"countries":["中国大陆"],"languages":["汉语普通话"],"cover_url":"https://img9.doubanio.com/view/photo/m/public/p2563766934.jpg","rating":{"value":7.7,"count":1849531,"max":10},"directors":[{"name":"郑伟文"},{"name":"陈家霖"}],"actors":[{"name":"肖战"}]}`)
 		case "/tv/27195020/celebrities":
 			_, _ = io.WriteString(w, `{"directors":[{"name":"郑伟文"}],"actors":[
-				{"name":"肖战","character":"饰 魏无羡","avatar":{"large":"https://img3.doubanio.com/personage/xiao.jpg"}},
-				{"name":"王一博","character":"饰 蓝忘机","avatar":{"normal":"https://img3.doubanio.com/personage/wang.jpg"}},
+				{"id":"1350001","name":"肖战","character":"饰 魏无羡","avatar":{"large":"https://img3.doubanio.com/personage/xiao.jpg"}},
+				{"id":"1350002","name":"王一博","character":"饰 蓝忘机","avatar":{"normal":"https://img3.doubanio.com/personage/wang.jpg"}},
 				{"name":"肖战","character":"饰 魏无羡","avatar":{}}
 			]}`)
 		default:
@@ -85,7 +85,7 @@ func TestLookupEnrichesFromDoubanAPI(t *testing.T) {
 	if len(detail.Cast) != 2 {
 		t.Fatalf("cast = %+v", detail.Cast)
 	}
-	if detail.Cast[0].Name != "肖战" || detail.Cast[0].Role != "魏无羡" || detail.Cast[0].Portrait == "" {
+	if detail.Cast[0].ID != "1350001" || detail.Cast[0].Name != "肖战" || detail.Cast[0].Role != "魏无羡" || detail.Cast[0].Portrait == "" {
 		t.Fatalf("cast[0] = %+v", detail.Cast[0])
 	}
 	if detail.Cast[1].Portrait == "" {

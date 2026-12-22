@@ -104,14 +104,17 @@ type App struct {
 	spiderOrder   []int
 	spiderInputs  map[int]map[int]*ui.Signal[string]
 
-	route      *ui.Signal[string]
-	prevRoute  *ui.Signal[string]
-	homeScroll *ui.ScrollState
-	configName *ui.Signal[string]
-	configMeta *ui.Signal[string]
-	sites      *ui.Signal[[]moviego.Site]
-	siteKey    *ui.Signal[string]
-	siteName   *ui.Signal[string]
+	route     *ui.Signal[string]
+	prevRoute *ui.Signal[string]
+	// searchBackDetail is true while the search page was opened from a
+	// detail page, so its back button returns to that detail page.
+	searchBackDetail bool
+	homeScroll       *ui.ScrollState
+	configName       *ui.Signal[string]
+	configMeta       *ui.Signal[string]
+	sites            *ui.Signal[[]moviego.Site]
+	siteKey          *ui.Signal[string]
+	siteName         *ui.Signal[string]
 
 	homeLoading   *ui.Signal[bool]
 	homeError     *ui.Signal[string]
@@ -177,6 +180,14 @@ type App struct {
 	commentsGen        atomic.Int64
 	detailGen          atomic.Int64
 
+	// Actor profile dialog opened from the cast rail.
+	showActor *ui.Signal[bool]
+	actorSel  *ui.Signal[*actorProfile]
+	actorBusy *ui.Signal[bool]
+	actorErr  *ui.Signal[string]
+	actorData *ui.Signal[*actorInfo]
+	actorGen  atomic.Int64
+
 	query           *ui.Signal[string]
 	showSearchPanel *ui.Signal[bool]
 	searchHistory   *ui.Signal[[]string]
@@ -204,6 +215,9 @@ type App struct {
 	pRanges       *ui.Signal[[]mpv.CacheRange]
 	playerLoading *ui.Signal[bool]
 	playerErr     *ui.Signal[string]
+	seekBusy      *ui.Signal[bool]
+	seekTarget    float64
+	seekGen       atomic.Int64
 	audioTracks   *ui.Signal[[]mpv.Track]
 	subTracks     *ui.Signal[[]mpv.Track]
 	audioTrackID  *ui.Signal[int64]
@@ -369,6 +383,12 @@ func New(resDir string, st *store.Store) (*App, error) {
 		commentsBusy:   ui.NewSignal(false),
 		commentsError:  ui.NewSignal(""),
 
+		showActor: ui.NewSignal(false),
+		actorSel:  ui.NewSignalFunc[*actorProfile](nil, nil),
+		actorBusy: ui.NewSignal(false),
+		actorErr:  ui.NewSignal(""),
+		actorData: ui.NewSignalFunc[*actorInfo](nil, nil),
+
 		query:           ui.NewSignal(""),
 		showSearchPanel: ui.NewSignal(false),
 		searchHistory:   ui.NewSignalFunc[[]string](nil, nil),
@@ -391,6 +411,8 @@ func New(resDir string, st *store.Store) (*App, error) {
 		pRanges:       ui.NewSignalFunc[[]mpv.CacheRange](nil, nil),
 		playerLoading: ui.NewSignal(false),
 		playerErr:     ui.NewSignal(""),
+		seekBusy:      ui.NewSignal(false),
+		seekTarget:    -1,
 		audioTracks:   ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
 		subTracks:     ui.NewSignalFunc[[]mpv.Track](nil, equalTrackList),
 		audioTrackID:  ui.NewSignal(int64(0)),
@@ -1345,6 +1367,7 @@ func (a *App) openDetail(siteKey, vodID string, autoPlay bool) {
 	} else {
 		a.detailHistory.Set(nil)
 	}
+	a.searchBackDetail = false
 	a.route.Set(routeDetail)
 	gen := a.detailGen.Add(1)
 	c := a.ctx
@@ -1650,8 +1673,11 @@ func (a *App) searchByTitle(title string) {
 	}
 	a.query.Set(q)
 	if cur := a.route.Peek(); cur != routeSearch {
-		if cur != routeDetail {
+		if cur == routeDetail {
+			a.searchBackDetail = true
+		} else {
 			a.prevRoute.Set(cur)
+			a.searchBackDetail = false
 		}
 		a.route.Set(routeSearch)
 	}
@@ -2076,6 +2102,7 @@ func (a *App) startPlayLoad(sess *playSession) {
 	a.playerErr.Set("")
 	a.playSwitchPending = false
 	a.playSwitchToken++
+	a.clearSeekBusy()
 	a.pStatus.Set(playerStatus{})
 	a.playerDur.Set(0)
 	a.pRanges.Set(nil)
@@ -2370,6 +2397,63 @@ func libmpvOpenOptions(headers map[string]string, resume float64) mpv.OpenOption
 	return opts
 }
 
+// beginSeek marks an exact seek as in flight so the player shows its buffering
+// indicator until the new position is reached. mpv reports its seeking state
+// separately from paused-for-cache, so without this flag a seek into an
+// unbuffered range stays on the old frame with no feedback.
+func (a *App) beginSeek(target float64) {
+	if target < 0 {
+		target = 0
+	}
+	gen := a.seekGen.Add(1)
+	a.seekTarget = target
+	if !a.seekBusy.Peek() {
+		a.seekBusy.Set(true)
+	}
+	c := a.ctx
+	if c == nil {
+		return
+	}
+	// A seek that lands while paused may not produce another player
+	// notification; settle it with a short recheck, and drop the indicator
+	// after a timeout if the seek never lands.
+	c.After(600*time.Millisecond, func() {
+		if a.seekGen.Load() == gen {
+			a.settleSeek(a.pStatus.Peek())
+		}
+	})
+	c.After(8*time.Second, func() {
+		if a.seekGen.Load() == gen {
+			a.clearSeekBusy()
+		}
+	})
+}
+
+// settleSeek clears the seek indicator once playback reaches the seek target.
+func (a *App) settleSeek(st playerStatus) {
+	if !a.seekBusy.Peek() {
+		return
+	}
+	if st.ErrMsg != "" || st.State == mpv.StateIdle || st.State == mpv.StateEnded {
+		a.clearSeekBusy()
+		return
+	}
+	if st.Buffering || st.State == mpv.StateLoading {
+		return
+	}
+	if absFloat(st.Position-a.seekTarget) <= 1.5 {
+		a.clearSeekBusy()
+	}
+}
+
+func (a *App) clearSeekBusy() {
+	a.seekGen.Add(1)
+	a.seekTarget = -1
+	if a.seekBusy.Peek() {
+		a.seekBusy.Set(false)
+	}
+}
+
 // onPlayerNotify copies the libmpv snapshot into the UI signals.
 func (a *App) onPlayerNotify(gen int64) {
 	if a.playGen.Load() != gen {
@@ -2407,6 +2491,7 @@ func (a *App) onPlayerNotify(gen int64) {
 	}
 	a.pRanges.Set(ranges)
 	a.pStatus.Set(st)
+	a.settleSeek(st)
 	a.syncPlayerTracks(snap)
 	a.playerDur.Set(st.Duration)
 	if a.playSwitchPending && a.playSwitchGen == gen && st.Position >= a.playSwitchBase+1 {
@@ -2560,6 +2645,7 @@ func (a *App) persistPlaybackPrefs() {
 func (a *App) closePlayer() {
 	a.saveProgress()
 	a.playGen.Add(1)
+	a.clearSeekBusy()
 	a.persistPlaybackPrefs()
 	if a.pipMode.Peek() {
 		a.exitPip()
@@ -2723,7 +2809,9 @@ func (a *App) maybeSkipIntro(p *mpv.Player, st playerStatus) {
 		return
 	}
 	a.introSkipped = true
-	_ = p.Seek(time.Duration(end * float64(time.Second)))
+	if err := p.Seek(time.Duration(end * float64(time.Second))); err == nil {
+		a.beginSeek(end)
+	}
 	a.toast(fmt.Sprintf(T("已跳过片头至 %s"), formatClock(end)))
 }
 

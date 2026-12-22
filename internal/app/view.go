@@ -127,6 +127,7 @@ func (a *App) View() {
 				a.sitePickerDialog()
 				a.depotDialog()
 				a.settingsDialog()
+				a.actorDialog()
 				a.spiderDialogView()
 			})
 		})
@@ -146,6 +147,9 @@ func (a *App) navigate(route string) {
 	if route != routeDetail {
 		a.detailGen.Add(1)
 		a.detail.Set(nil)
+	}
+	if route != routeSearch {
+		a.searchBackDetail = false
 	}
 	if route == routeMine {
 		a.refreshLibrary()
@@ -262,6 +266,13 @@ func (a *App) navBack() {
 	case routeFolder:
 		a.folderBack()
 	case routeSearch:
+		if a.searchBackDetail {
+			a.searchBackDetail = false
+			if a.detail.Peek() != nil {
+				a.navigate(routeDetail)
+				return
+			}
+		}
 		prev := a.prevRoute.Peek()
 		if prev == "" || prev == routeSearch {
 			prev = routeHome
@@ -575,8 +586,11 @@ func (a *App) toggleAppearance() {
 func (a *App) searchFromNav() {
 	a.showSearchPanel.Set(false)
 	if cur := a.route.Peek(); cur != routeSearch {
-		if cur != routeDetail {
+		if cur == routeDetail {
+			a.searchBackDetail = true
+		} else {
 			a.prevRoute.Set(cur)
+			a.searchBackDetail = false
 		}
 		a.route.Set(routeSearch)
 	}
