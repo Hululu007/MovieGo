@@ -219,6 +219,9 @@ type App struct {
 	playerErr              *ui.Signal[string]
 	seekBusy               *ui.Signal[bool]
 	seekTarget             float64
+	seekAt                 time.Time
+	seekLanded             bool
+	seekLandPos            float64
 	seekGen                atomic.Int64
 	audioTracks            *ui.Signal[[]mpv.Track]
 	subTracks              *ui.Signal[[]mpv.Track]
@@ -2438,15 +2441,25 @@ func libmpvOpenOptions(headers map[string]string, resume float64) mpv.OpenOption
 }
 
 // beginSeek marks an exact seek as in flight so the player shows its buffering
-// indicator until the new position is reached. mpv reports its seeking state
-// separately from paused-for-cache, so without this flag a seek into an
-// unbuffered range stays on the old frame with no feedback.
+// indicator until playback really resumes at the target. seekMinVisible keeps
+// the indicator on screen long enough to be seen, and seekProgressSec is how
+// far playback must advance past the landing point before the seek counts as
+// done: mpv reports the seek target as time-pos the moment the demuxer jumps,
+// while the picture may still be frozen waiting for data, and paused-for-cache
+// can stay unset, so a target preview must not settle the seek.
+const (
+	seekMinVisible  = 500 * time.Millisecond
+	seekProgressSec = 0.25
+)
+
 func (a *App) beginSeek(target float64) {
 	if target < 0 {
 		target = 0
 	}
 	gen := a.seekGen.Add(1)
 	a.seekTarget = target
+	a.seekAt = time.Now()
+	a.seekLanded = false
 	if !a.seekBusy.Peek() {
 		a.seekBusy.Set(true)
 	}
@@ -2469,7 +2482,8 @@ func (a *App) beginSeek(target float64) {
 	})
 }
 
-// settleSeek clears the seek indicator once playback reaches the seek target.
+// settleSeek clears the seek indicator once playback reaches the seek target
+// and keeps advancing there.
 func (a *App) settleSeek(st playerStatus) {
 	if !a.seekBusy.Peek() {
 		return
@@ -2479,11 +2493,43 @@ func (a *App) settleSeek(st playerStatus) {
 		return
 	}
 	if st.Buffering || st.State == mpv.StateLoading {
+		// mpv is still waiting for data; a time-pos preview must not settle us.
+		a.seekLanded = false
 		return
 	}
-	if absFloat(st.Position-a.seekTarget) <= 1.5 {
-		a.clearSeekBusy()
+	if absFloat(st.Position-a.seekTarget) > 1.5 {
+		a.seekLanded = false
+		return
 	}
+	if st.Paused {
+		// A paused player decodes the target frame without advancing further.
+		a.settleSeekDone()
+		return
+	}
+	if !a.seekLanded {
+		a.seekLanded = true
+		a.seekLandPos = st.Position
+		return
+	}
+	if st.Position-a.seekLandPos < seekProgressSec {
+		return
+	}
+	a.settleSeekDone()
+}
+
+func (a *App) settleSeekDone() {
+	if remain := seekMinVisible - time.Since(a.seekAt); remain > 0 {
+		if c := a.ctx; c != nil {
+			gen := a.seekGen.Load()
+			c.After(remain, func() {
+				if a.seekGen.Load() == gen {
+					a.clearSeekBusy()
+				}
+			})
+		}
+		return
+	}
+	a.clearSeekBusy()
 }
 
 func (a *App) clearSeekBusy() {

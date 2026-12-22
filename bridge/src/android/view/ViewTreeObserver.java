@@ -11,6 +11,7 @@ public final class ViewTreeObserver {
 
     private final CopyOnWriteArrayList<OnGlobalFocusChangeListener> globalFocusListeners = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<OnScrollChangedListener> scrollListeners = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<OnDrawListener> drawListeners = new CopyOnWriteArrayList<>();
 
     public void addOnGlobalLayoutListener(OnGlobalLayoutListener listener) {
         if (listener != null) globalLayoutListeners.add(listener);
@@ -46,6 +47,14 @@ public final class ViewTreeObserver {
         scrollListeners.remove(listener);
     }
 
+    public void addOnDrawListener(OnDrawListener listener) {
+        if (listener != null) drawListeners.add(listener);
+    }
+
+    public void removeOnDrawListener(OnDrawListener listener) {
+        drawListeners.remove(listener);
+    }
+
     public boolean isAlive() {
         return true;
     }
@@ -64,5 +73,9 @@ public final class ViewTreeObserver {
 
     public interface OnPreDrawListener {
         boolean onPreDraw();
+    }
+
+    public interface OnDrawListener {
+        void onDraw();
     }
 }

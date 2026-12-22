@@ -797,8 +797,14 @@ public final class GuardProxyServer {
         String rangeForQuark = range;
         boolean fishMedia = (head || "GET".equalsIgnoreCase(exchange.getRequestMethod()))
                 && "proxy".equals(params.get("do")) && params.getOrDefault("key", "").startsWith("java_quark_vip_");
+        // Every payload transfer proxy (do=proxy with a key) honors a range
+        // param: without the player's Range the payload keeps serving the span
+        // its downloader started with, so a seek stalls on a mismatched
+        // Content-Range. quarkPan carries its own range handling (rangeForQuark).
+        boolean payloadMedia = (head || "GET".equalsIgnoreCase(exchange.getRequestMethod()))
+                && "proxy".equals(params.get("do")) && !params.getOrDefault("key", "").isEmpty();
         boolean suffix = false;
-        if (fishMedia) {
+        if (payloadMedia && (!quarkPan || fishMedia)) {
             // Only the player's validated Range may replace the downloader's range input.
             params.keySet().removeIf("range"::equalsIgnoreCase);
             if (parseRange(range, Long.MAX_VALUE) == null) range = null;
@@ -828,17 +834,25 @@ public final class GuardProxyServer {
                         sent = sendRangedMedia(exchange, in, "application/octet-stream", head, parseRange(range, body.total()),
                                 new MediaRange(body.span(), body.total()), "quark");
                     } else if (code == 206) {
-                        if (!fishMedia) throw invalidPartial();
-                        MediaRange media = fishMediaRange(arr, type);
-                        if (probedTotal >= 0 && media.total != probedTotal) throw invalidPartial();
-                        Span wanted = parseRange(range, media.total);
-                        if (suffix && attempt == 0 && wanted != Span.UNSATISFIABLE) {
-                            if (wanted == null || media.span.start != 0) throw invalidPartial();
-                            probedTotal = media.total;
-                            params.put("range", "bytes=" + wanted.start + "-" + wanted.end);
-                            continue; // Close the probe body before opening the final range.
+                        if (!fishMedia) {
+                            // The payload honors the player's Range for other
+                            // keys too: its 206 carries the span it fetched.
+                            // Forward the range headers and stream the body as
+                            // is; rejecting it 502s the player.
+                            forwardRangeHeaders(arr, exchange);
+                            sent = sendPayload(exchange, in, code, type, head, range);
+                        } else {
+                            MediaRange media = fishMediaRange(arr, type);
+                            if (probedTotal >= 0 && media.total != probedTotal) throw invalidPartial();
+                            Span wanted = parseRange(range, media.total);
+                            if (suffix && attempt == 0 && wanted != Span.UNSATISFIABLE) {
+                                if (wanted == null || media.span.start != 0) throw invalidPartial();
+                                probedTotal = media.total;
+                                params.put("range", "bytes=" + wanted.start + "-" + wanted.end);
+                                continue; // Close the probe body before opening the final range.
+                            }
+                            sent = sendRangedMedia(exchange, in, type, head, wanted, media, "fish");
                         }
-                        sent = sendRangedMedia(exchange, in, type, head, wanted, media, "fish");
                     } else {
                         long unsatisfied = fishMedia && code == 416 ? unsatisfiedLength(arr) : -1;
                         if (unsatisfied >= 0 && parseRange(range, unsatisfied) == Span.UNSATISFIABLE) {
@@ -1069,6 +1083,33 @@ public final class GuardProxyServer {
         headers.set("Content-Range", "bytes */" + total);
         exchange.sendResponseHeaders(416, -1);
         return new Transfer(0, "unsatisfiable");
+    }
+
+    /**
+     * Copies the upstream 206's range headers onto the player response, so the
+     * body relayed by sendPayload stays seekable. Header values that carry
+     * line breaks are dropped, as sendRedirect does for Location.
+     */
+    private static void forwardRangeHeaders(Object[] response, HttpExchange exchange) {
+        if (response.length < 4 || !(response[3] instanceof Map<?, ?> extra)) return;
+        Headers headers = exchange.getResponseHeaders();
+        for (Map.Entry<?, ?> entry : extra.entrySet()) {
+            String name = String.valueOf(entry.getKey());
+            if (!"Content-Range".equalsIgnoreCase(name) && !"Accept-Ranges".equalsIgnoreCase(name)) continue;
+            Object value = entry.getValue();
+            Iterable<?> values;
+            if (value instanceof Iterable<?> it) {
+                values = it;
+            } else {
+                values = List.of(value == null ? "" : value);
+            }
+            for (Object item : values) {
+                String text = String.valueOf(item);
+                if (!text.isEmpty() && text.indexOf('\r') < 0 && text.indexOf('\n') < 0) {
+                    headers.set(name, text);
+                }
+            }
+        }
     }
 
     /**
