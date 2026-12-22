@@ -11,7 +11,7 @@ import (
 	"github.com/egoist/mygo"
 )
 
-const fallbackAppVersion = "0.1.2"
+const fallbackAppVersion = "0.1.1"
 
 func currentAppVersion() string {
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
