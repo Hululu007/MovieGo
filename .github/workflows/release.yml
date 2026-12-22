@@ -43,4 +43,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
           MOVIEGO_TMDB_API_KEY: ${{ secrets.MOVIEGO_TMDB_API_KEY }}
-        run: ./build-release.sh "${{ matrix.platform }}" -upload
+        run: bash ./build-release.sh "${{ matrix.platform }}" -upload
