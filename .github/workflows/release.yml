@@ -38,9 +38,30 @@ jobs:
       - name: Install NSIS, for the Windows installer
         if: matrix.name == 'Windows'
         run: sudo apt-get update && sudo apt-get install -y nsis
-      - name: Build and upload
+      - name: Build
         env:
-          GH_TOKEN: ${{ github.token }}
           MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
           MOVIEGO_TMDB_API_KEY: ${{ secrets.MOVIEGO_TMDB_API_KEY }}
-        run: bash ./build-release.sh "${{ matrix.platform }}" -upload
+        run: bash ./build-release.sh "${{ matrix.platform }}"
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(python3 -c 'import json; print(json.load(open("mygo.json"))["version"])')
+          if [ "${{ matrix.name }}" = "Linux" ]; then
+            out="build/linux-amd64"
+            assets=(
+              "$out/moviego_${version}_amd64.deb"
+              "$out/moviego-${version}-linux-amd64.tar.gz"
+              "$out/update-linux-amd64.json"
+            )
+          else
+            out="build/windows-amd64"
+            assets=(
+              "$out/moviego-setup-${version}-amd64.exe"
+              "$out/moviego-${version}-windows-amd64.tar.gz"
+              "$out/update-windows-amd64.json"
+            )
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber "${assets[@]}"
