@@ -218,6 +218,8 @@ type App struct {
 	speedBaseAt    time.Time
 	relayMu        sync.Mutex
 	relay          *mediaRelay
+	hlsMu          sync.Mutex
+	hlsSrv         *hlsRepairServer
 	volume         *ui.Signal[float64]
 	muted          *ui.Signal[bool]
 	rate           *ui.Signal[float64]
@@ -551,6 +553,12 @@ func (a *App) Close() {
 		a.relay = nil
 	}
 	a.relayMu.Unlock()
+	a.hlsMu.Lock()
+	if a.hlsSrv != nil {
+		a.hlsSrv.close()
+		a.hlsSrv = nil
+	}
+	a.hlsMu.Unlock()
 	if a.uiCancel != nil {
 		a.uiCancel()
 	}
@@ -1862,14 +1870,10 @@ func (a *App) stopSearch() {
 
 // searchSummaryText is the line under the results title.
 func searchSummaryText(found, total int, state string) string {
-	switch state {
-	case "empty":
+	if state == "empty" {
 		return fmt.Sprintf(T("已搜索 %d 个站点，没有找到相关影片"), total)
-	case "stopped":
-		return fmt.Sprintf(T("搜索已停止，已返回 %d 部"), found)
-	default:
-		return fmt.Sprintf(T("聚合搜索 · 已返回 %d 条"), found)
 	}
+	return fmt.Sprintf(T("聚合搜索 · 已返回 %d 条"), found)
 }
 
 // --- playback ---------------------------------------------------------------
@@ -2195,6 +2199,9 @@ func (a *App) startPlayLoad(sess *playSession) {
 		}
 		playURL := resolved.URL
 		headers := playbackRequestHeaders(resolved.Header, playURL, sess.IsLive)
+		if !sess.IsLive {
+			playURL = a.maybeRepairHLS(playURL, headers)
+		}
 		resume := sess.Resume
 		c.Post(func() {
 			if a.playGen.Load() != gen {

@@ -29,7 +29,7 @@ func (a *App) minePage() {
 			ghostAction(icSettings, T("设置")).OnClick(func() { a.openSettings() })
 		})
 
-		ui.Row().Style(s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Padding(0, 36, 22, 36), s.Gap(20), s.Align(s.Start))).Children(func() {
+		ui.Row().Style(s.Of(s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Padding(0, 36, 22, 36), s.Gap(20), s.Align(s.Stretch))).Children(func() {
 			// 观看记录（左）
 			ui.Column().Style(s.Of(s.Grow(3), s.MinWidth(0), s.MinHeight(0), s.Gap(12))).Children(func() {
 				ui.Row().Style(s.Of(s.Align(s.Center), s.Gap(8))).Children(func() {
@@ -71,7 +71,7 @@ func (a *App) minePage() {
 				ui.Show(func() bool { return len(a.favs.Get()) > 0 }, func() {
 					ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(4, 4, 12, 4), s.MinWidth(0), s.MinHeight(0))).Scrollbars(false).Children(func() {
 						ui.Box().Style(s.Of(
-							s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(164))), s.Gap(18),
+							s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(128))), s.Gap(14),
 						)).Children(func() {
 							ui.For(a.favs, func(f store.FavoriteItem) string { return store.HistoryKey(f.SiteKey, f.VodID) }, func(f store.FavoriteItem) {
 								ff := f

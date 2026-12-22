@@ -30,7 +30,6 @@ var enStrings = map[string]string{
 	"“%s” 的搜索结果":      "Results for “%s”",
 	"聚合搜索 · 正在搜索…":    "Aggregate search · searching…",
 	"聚合搜索 · 已返回 %d 条": "Aggregate search · %d returned",
-	"搜索已停止，已返回 %d 部":  "Search stopped · %d returned",
 	"搜索中 %d/%d":       "Searching %d/%d",
 	"搜索中…":            "Searching…",
 	"停止":              "Stop",

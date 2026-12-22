@@ -30,7 +30,7 @@ var (
 	// flipMotion turns a card over: one curve times the pose and the hover
 	// shadow together, so nothing keeps repainting after the flip rests.
 	flipMotion = &ui.Transition{
-		Animation: ui.Animation{Duration: 400 * time.Millisecond, Ease: ui.EaseInOut},
+		Animation: ui.Animation{Duration: 460 * time.Millisecond, Ease: ui.EaseInOut},
 		Pose:      true, Shadow: true,
 	}
 	textMotion = ui.ContentTransition{Animation: ui.Snappy}
@@ -135,9 +135,47 @@ func (a *App) posterCard(v moviego.VodItem, showSite bool, onOpen func()) {
 	a.posterCardWithBadge(v, showSite, "", onOpen)
 }
 
+// discSheenGradient is the band of cool blue-white light that crosses a card
+// as it turns over, like the reflection sliding across a Blu-ray disc.
+var discSheenGradient = ui.LinearGradient{
+	Angle: 90,
+	Stops: []ui.GradientStop{
+		{Color: s.Transparent, At: 0},
+		{Color: s.RGBA(124, 196, 255, 0.22), At: 0.36},
+		{Color: s.RGBA(236, 248, 255, 0.55), At: 0.5},
+		{Color: s.RGBA(176, 150, 255, 0.24), At: 0.62},
+		{Color: s.RGBA(130, 226, 255, 0.14), At: 0.78},
+		{Color: s.Transparent, At: 1},
+	},
+}
+
+// discSheen is a slanted band of reflected light that sweeps across a face
+// while the card turns, as light slides over a disc being flipped over. It
+// rests outside the card, clipped by the card box, so it only shows as the
+// face passes the middle of the turn.
+func discSheen(flipped *ui.Signal[bool], room ui.Reader[ui.Size]) ui.Element {
+	return ui.Box().Style(s.Of(
+		s.Position(s.Absolute), s.Top(-30), s.Bottom(-30), s.Width(s.Percent(55)),
+		ui.GradientFill(discSheenGradient),
+		s.Rotate(20),
+		s.X(func() float32 {
+			w := room.Get().Width
+			if w <= 0 {
+				w = 240
+			}
+			if flipped.Get() {
+				return w * 1.45
+			}
+			return -w * 1.45
+		}),
+		ui.Animate(flipMotion),
+	))
+}
+
 // flipFaces lays the two faces of a card that turns over under the pointer:
 // the front turns away and the back turns in, and each face hides once its
-// back faces the viewer. The caller sizes and clips the card around them.
+// back faces the viewer. A sheen sweeps over each face as it turns, like a
+// disc catching the light. The caller sizes and clips the card around them.
 func flipFaces(radius float32, flipped *ui.Signal[bool], front, back func()) {
 	pose := func(rest, turned float32) s.Attr {
 		return s.Dynamic(func() s.Attr {
@@ -147,18 +185,28 @@ func flipFaces(radius float32, flipped *ui.Signal[bool], front, back func()) {
 			return s.Of(s.RotateY(rest))
 		})
 	}
-	ui.Box().Style(s.Of(
+	frontFace := ui.Box().Style(s.Of(
 		absFill, s.Radius(radius),
 		s.Background(colCard), s.BorderWidth(1), s.BorderColor(colLine),
 		s.BackfaceHidden(true), s.Perspective(800),
 		ui.Animate(flipMotion), pose(0, 180),
-	)).Children(front)
-	ui.Box().Style(s.Of(
+	))
+	frontRoom := frontFace.Size()
+	frontFace.Children(func() {
+		front()
+		discSheen(flipped, frontRoom)
+	})
+	backFace := ui.Box().Style(s.Of(
 		absFill, s.Radius(radius),
 		s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colLine),
 		s.BackfaceHidden(true), s.Perspective(800),
 		ui.Animate(flipMotion), pose(180, 360),
-	)).Children(back)
+	))
+	backRoom := backFace.Size()
+	backFace.Children(func() {
+		back()
+		discSheen(flipped, backRoom)
+	})
 }
 
 // synopsisFace is the text side of a flip card: the title, a meta line and

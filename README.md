@@ -26,7 +26,7 @@ MovieGo 是一个基于 [MyGO](https://github.com/egoist/mygo) 原生 UI 的 TVB
 ## 运行环境
 
 - Go 1.27+（使用 `go tool mygo` 构建）。
-- Java 17+：运行时需要可用的 JRE / JDK（用于 Java 桥接）。未内置 JRE 时从系统 `java` 查找。
+- Java 25+：运行时需要可用的 JRE / JDK（用于 Java 桥接）。未内置 JRE 时从系统 `java` 查找。
 - 构建时需能访问网络以下载 libmpv 桌面库（由 mygo 根据 mygo-player 的插件清单自动下载并打包；也可通过 `MYGO_NATIVE_MPV=/绝对路径/libmpv.so`（Linux）或 `mpv-2.dll`（Windows）指定本地库）。
 
 ## 构建
@@ -34,9 +34,16 @@ MovieGo 是一个基于 [MyGO](https://github.com/egoist/mygo) 原生 UI 的 TVB
 ```bash
 # 同时构建 Linux 与 Windows 版本
 go tool mygo build -platform linux/amd64,windows/amd64
+
+# 发布构建：从本机环境变量或 ~/.bashrc 读取 TMDB key，混淆后注入二进制
+./build-release.sh
+# 指定平台：
+./build-release.sh windows/amd64
 ```
 
 产物位于 `build/linux-amd64/` 与 `build/windows-amd64/`（包含可执行文件、资源及对应平台的 libmpv 库）。
+
+TMDB key 不会写入仓库源码：未注入时程序在运行时从进程环境变量或本机持久化配置（`~/.config/environment.d/*.conf`、`~/.bashrc` 等）读取；使用 `./build-release.sh` 发布构建时，key 会经 Base64+反转混淆后编入二进制（避免明文被字符串搜索直接看到；客户端混淆不等同于加密，若需真正保密应使用服务端代理），用户安装后即可直接使用 TMDB 功能。
 
 开发调试：
 

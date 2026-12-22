@@ -1,5 +1,5 @@
 # Build the bridge service jar (companion-service.jar) on Windows.
-# Requires JDK 17+ (javac, jar, java) on PATH.
+# Requires JDK 25+ (javac, jar, java) on PATH.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
@@ -12,7 +12,7 @@ $sep = [System.IO.Path]::PathSeparator
 
 foreach ($cmd in @("javac", "jar", "java")) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
-        throw "$cmd not found. Install a JDK 17+ and add its bin directory to PATH."
+        throw "$cmd not found. Install a JDK 25+ and add its bin directory to PATH."
     }
 }
 

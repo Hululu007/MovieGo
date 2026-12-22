@@ -6,6 +6,7 @@ package tmdb
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -94,12 +95,39 @@ type seasonEntry struct {
 	until time.Time
 }
 
-// NewClient reads the API key from the environment so the secret stays out
-// of the repository and the built binary.
+// packagedAPIKey is filled at build time with an obfuscated key blob through
+// -ldflags "-X moviego/internal/tmdb.packagedAPIKey=..." so release builds can
+// ship working out of the box while the secret stays out of the repository and
+// the binary has no plaintext key.
+var packagedAPIKey string
+
+// decodePackagedKey reverses the build-time obfuscation: the blob is the
+// base64 of the reversed key. This only hides the plaintext from string scans,
+// it is not cryptographic protection.
+func decodePackagedKey(blob string) string {
+	blob = strings.TrimSpace(blob)
+	if blob == "" {
+		return ""
+	}
+	raw, err := base64.StdEncoding.DecodeString(blob)
+	if err != nil {
+		return ""
+	}
+	for i, j := 0, len(raw)-1; i < j; i, j = i+1, j-1 {
+		raw[i], raw[j] = raw[j], raw[i]
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+// NewClient resolves the API key from the process environment, then from the
+// build-time injected key, then from the user's persistent environment.
 func NewClient() *Client {
 	key := strings.TrimSpace(os.Getenv("MOVIEGO_TMDB_API_KEY"))
 	if key == "" {
 		key = strings.TrimSpace(os.Getenv("TMDB_API_KEY"))
+	}
+	if key == "" {
+		key = decodePackagedKey(packagedAPIKey)
 	}
 	if key == "" {
 		key = userEnvKey()

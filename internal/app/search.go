@@ -56,7 +56,6 @@ func (a *App) searchPage() {
 				})
 			})
 		})
-		a.searchStoppedBar()
 	})
 }
 
@@ -396,39 +395,6 @@ func indexFold(s, query string) int {
 		return -1
 	}
 	return strings.Index(lower, lowerQuery)
-}
-
-// searchStoppedBar tells that the search was stopped and offers to run it again.
-func (a *App) searchStoppedBar() {
-	ui.Show(func() bool { return a.searchState.Get() == "stopped" }, func() {
-		ui.Row().Style(s.Of(
-			s.Width(s.Fill), s.Padding(6, 24, 14, 24), s.Align(s.Center),
-		)).Children(func() {
-			ui.Row().Style(s.Of(
-				s.Grow(1), s.MinHeight(46), s.Padding(6, 14, 6, 14), s.Gap(10), s.Align(s.Center), s.Radius(14),
-				s.Background(colNoticeBg), s.BorderWidth(1), s.BorderColor(colNoticeLine),
-				ui.Animate(searchSoftMotion),
-				s.Enter(s.Opacity(0), s.Y(8)),
-				s.Exit(s.Opacity(0), s.Y(8)),
-			)).Children(func() {
-				ui.Icon(icInfo).Style(s.Of(s.Width(16), s.Height(16), s.TextColor(colAmber)))
-				ui.Text(func() string { return a.searchSummary.Get() }).Style(s.Of(
-					s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(colText), s.Grow(1), s.MaxLines(3),
-				)).ContentTransition(searchTextMotion)
-				ui.Button("").Label(T("重试")).Style(s.Of(
-					s.Height(32), s.PaddingX(14), s.Radius(999), s.Gap(6), s.Align(s.Center), s.Cursor(s.CursorPointer),
-					s.Background(colPanel), s.BorderWidth(1), s.BorderColor(colNoticeLine),
-					ui.Animate(searchSoftMotion),
-					s.Hover(s.Background(colCard)),
-				)).OnClick(a.runSearch).Children(func() {
-					ui.Icon(icRefresh).Style(s.Of(s.Width(15), s.Height(15), s.TextColor(colInk)))
-					ui.Text(T("重试")).Style(s.Of(
-						s.FontSize(12.5), s.FontWeight(s.Medium), s.TextColor(colText), s.NoWrap(true),
-					))
-				})
-			})
-		})
-	})
 }
 
 func (a *App) searchEmpty() {

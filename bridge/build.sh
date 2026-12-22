@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the bridge service jar (companion-service.jar).
-# Requires JDK 17+ (javac, jar, java) on PATH or in JAVA_HOME.
+# Requires JDK 25+ (javac, jar, java) on PATH or in JAVA_HOME.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -13,7 +13,7 @@ if ! command -v javac >/dev/null 2>&1; then
   if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/javac" ]; then
     PATH="$JAVA_HOME/bin:$PATH"
   else
-    echo "error: javac not found. Install a JDK 17+ or set JAVA_HOME." >&2
+    echo "error: javac not found. Install a JDK 25+ or set JAVA_HOME." >&2
     exit 1
   fi
 fi

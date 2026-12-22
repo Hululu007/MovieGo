@@ -374,6 +374,9 @@ func (a *App) continueCard(h store.HistoryItem, drag *horizontalDrag) {
 	}
 	card := ui.Column().Style(s.Of(
 		s.Width(resumeCardWidth), s.NoShrink(true), s.Gap(8), s.Cursor(s.CursorPointer),
+		// Scale from the left edge so the title of the first card in the rail
+		// does not poke past the section's left margin on hover.
+		s.Origin(0, 0.5),
 		ui.Animate(cardMotion),
 		s.Enter(s.Opacity(0), s.Y(10), s.Scale(0.98)),
 		s.Hover(s.Y(-6), s.Scale(1.03)),
