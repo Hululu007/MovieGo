@@ -1,2 +1,0 @@
-# Local patched dependency copies: keep them out of language stats and diffs.
-third_party/** linguist-vendored=true -diff
