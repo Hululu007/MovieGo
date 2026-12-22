@@ -162,8 +162,13 @@ func flipFaces(radius float32, flipped *ui.Signal[bool], front, back func()) {
 }
 
 // synopsisFace is the text side of a flip card: the title, a meta line and
-// the clamped synopsis over a divider.
-func synopsisFace(title, meta string, maxLines int, synopsis func() string) {
+// the synopsis over a divider, clamped to the room the card leaves below
+// them so the text uses the whole back face instead of a fixed line count.
+func synopsisFace(title, meta string, synopsis func() string) {
+	const (
+		synopsisSize       = 12.5
+		synopsisLineHeight = synopsisSize * 1.55
+	)
 	ui.Column().Style(s.Of(absFill, s.Padding(14), s.Gap(7))).Children(func() {
 		ui.Text(title).Style(s.Of(
 			s.FontSize(14), s.FontWeight(s.Semibold), s.TextColor(colText),
@@ -173,9 +178,21 @@ func synopsisFace(title, meta string, maxLines int, synopsis func() string) {
 			ui.Text(meta).Style(s.Of(s.FontSize(11.5), s.TextColor(colFaint), s.MaxLines(1)))
 		}
 		ui.Box().Style(s.Of(s.Width(s.Fill), s.Height(1), s.Background(colLine)))
-		ui.Text(synopsis).Style(s.Of(
-			s.FontSize(12.5), s.TextColor(colMuted), s.LineHeight(1.55), s.MaxLines(maxLines),
-		))
+		body := ui.Box().Style(s.Of(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)))
+		room := body.Size()
+		body.Children(func() {
+			ui.Text(synopsis).Style(s.Of(
+				s.FontSize(synopsisSize), s.TextColor(colMuted),
+				s.FixedLineHeight(synopsisLineHeight),
+				s.MaxLines(func() int {
+					lines := int((room.Get().Height + 0.5) / synopsisLineHeight)
+					if lines < 1 {
+						return 1
+					}
+					return lines
+				}),
+			))
+		})
 	})
 }
 
@@ -317,7 +334,7 @@ func (a *App) posterCardWithBadge(v moviego.VodItem, showSite bool, badgeText st
 				},
 				func() {
 					key := vodIntroKey(v)
-					synopsisFace(v.Name, cardMeta(v, showSite), 7, func() string {
+					synopsisFace(v.Name, cardMeta(v, showSite), func() string {
 						if content := strings.Join(strings.Fields(v.Content), " "); content != "" {
 							return content
 						}

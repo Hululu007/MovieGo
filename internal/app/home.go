@@ -514,7 +514,7 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 // subjectSynopsisFace is the back of a rail card: its title, meta line and
 // the Douban synopsis loaded when the card first turns.
 func (a *App) subjectSynopsisFace(item doubanmeta.Subject, meta string) {
-	synopsisFace(item.Title, meta, 6, func() string {
+	synopsisFace(item.Title, meta, func() string {
 		intro, ok := a.cardIntros.Get()[item.ID]
 		if !ok {
 			return T("正在加载简介…")
