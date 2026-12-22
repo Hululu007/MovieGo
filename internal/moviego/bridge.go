@@ -144,7 +144,7 @@ func (b *Bridge) resolveBridgeDirLocked() string {
 	return ""
 }
 
-// resolveJavaLocked finds a Java 17+ executable.
+// resolveJavaLocked finds a Java 25+ executable.
 func (b *Bridge) resolveJavaLocked() (string, string) {
 	if b.javaPath != "" {
 		return b.javaPath, b.javaVer
@@ -195,7 +195,7 @@ func (b *Bridge) resolveJavaLocked() (string, string) {
 			continue
 		}
 		major, ver := javaMajor(cand)
-		if major >= 17 && major > bestMajor {
+		if major >= 25 && major > bestMajor {
 			bestPath, bestVer, bestMajor = cand, ver, major
 		}
 	}
@@ -344,7 +344,7 @@ func (b *Bridge) launchLocked() (*bridgeProc, error) {
 	}
 	javaPath, javaVer := b.resolveJavaLocked()
 	if javaPath == "" {
-		return fail("未找到 Java 17 或更高版本的运行时，请安装 JRE 并加入 PATH")
+		return fail("未找到 Java 25 或更高版本的运行时，请安装 JRE 并加入 PATH")
 	}
 	b.javaVer = javaVer
 	_ = os.MkdirAll(filepath.Dir(b.logPath), 0o755)

@@ -33,6 +33,10 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
+_bundled_ca = os.path.abspath(os.path.join(_HERE, os.pardir, "pyruntime", "cacert.pem"))
+if os.path.isfile(_bundled_ca):
+    os.environ.setdefault("SSL_CERT_FILE", _bundled_ca)
+
 from base.net import RuntimeReader
 from base.outbound_proxy import apply_policy
 

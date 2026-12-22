@@ -11,6 +11,12 @@
 /bridge/build/
 /bridge/dist/
 
+# Portable JRE/Python staged by scripts/prepare-runtimes.sh
+/resources/linux-amd64/runtime/
+/resources/linux-amd64/bridge/pyruntime/
+/resources/windows-amd64/runtime/
+/resources/windows-amd64/bridge/pyruntime/
+
 # Local caches and editor files
 .mygo/
 *.log

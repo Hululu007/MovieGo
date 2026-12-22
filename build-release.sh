@@ -35,5 +35,8 @@ if [ "$#" -gt 0 ]; then
 	shift
 fi
 
+IFS=',' read -r -a runtime_platforms <<<"$platforms"
+bash ./scripts/prepare-runtimes.sh "${runtime_platforms[@]}"
+
 MYGO_LDFLAGS="${MYGO_LDFLAGS:+$MYGO_LDFLAGS }-X moviego/internal/tmdb.packagedAPIKey=$blob" \
 	go tool mygo build -platform "$platforms" "$@"

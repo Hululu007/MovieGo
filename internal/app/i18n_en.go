@@ -260,7 +260,7 @@ var enStrings = map[string]string{
 	"更新":            "Updates",
 	"最近 12 条":       "Latest 12",
 	"未启动（首次点播时自动启动）":                   "Not running (starts automatically on first playback)",
-	"未检测到 Java 运行环境，请安装 Java 17 或更高版本": "Java runtime not found. Install Java 17 or newer.",
+	"未检测到 Java 运行环境，请安装 Java 25 或更高版本": "Java runtime not found. Install Java 25 or newer.",
 	"未知版本":   "Unknown version",
 	"本地":     "Local",
 	"本地文件":   "Local File",
