@@ -132,25 +132,40 @@ func (a *App) loadDanmaku(sess *playSession) {
 		a.danmakuLoading = false
 		a.danmakuView.reset()
 	}
-	if a.danmakuLoading || a.danmakuTrack.Peek() != nil {
-		return
-	}
-	if !a.danmakuOn.Peek() {
-		return
-	}
-	c := a.ctx
-	if c == nil || a.danmu == nil {
-		return
-	}
-	if a.uiCtx.Err() != nil {
+	if !a.danmakuOn.Peek() || a.danmakuLoading {
 		return
 	}
 	manual := a.danmakuManualKey == key && strings.TrimSpace(a.danmakuManualCandidate.URL) != ""
 	cand := a.danmakuManualCandidate
+	if manual {
+		if tr := a.danmakuTrack.Peek(); tr != nil && tr.Candidate.URL == strings.TrimSpace(cand.URL) {
+			return
+		}
+	} else if a.danmakuTrack.Peek() != nil {
+		return
+	}
 	gen := a.danmakuGen.Add(1)
+	a.startDanmakuFetch(q, manual, cand, gen)
+}
+
+// startDanmakuFetch downloads and installs one danmaku track. gen must be
+// the current danmakuGen value so a newer request (or a reset) can cancel
+// this one without it touching the loading state of the newer request.
+func (a *App) startDanmakuFetch(q danmaku.Query, manual bool, cand danmaku.Candidate, gen int64) {
+	c := a.ctx
+	if c == nil || a.danmu == nil || a.uiCtx == nil || a.uiCtx.Err() != nil {
+		if a.danmakuGen.Load() == gen {
+			a.danmakuLoading = false
+			a.setDanmakuFailed(false)
+		}
+		return
+	}
+	a.cancelDanmakuFetch()
+	ctx, cancel := context.WithTimeout(a.uiCtx, 120*time.Second)
+	a.danmakuCancel = cancel
+	a.setDanmakuFailed(false)
 	a.danmakuLoading = true
 	go func() {
-		ctx, cancel := context.WithTimeout(a.uiCtx, 90*time.Second)
 		defer cancel()
 		var track *danmaku.Track
 		var err error
@@ -164,23 +179,58 @@ func (a *App) loadDanmaku(sess *playSession) {
 				return
 			}
 			a.danmakuLoading = false
+			a.danmakuCancel = nil
 			if err != nil {
 				if manual {
-					a.danmakuManualKey = ""
-					a.danmakuManualCandidate = danmaku.Candidate{}
+					a.setDanmakuFailed(true)
 					a.toast(T("弹幕加载失败"))
 					return
 				}
-				// Keep the key so toggling again or reloading retries, but
-				// fail quietly: many titles simply have no danmaku source.
-				if !errors.Is(err, danmaku.ErrNotFound) {
-					a.danmakuKey = ""
+				if errors.Is(err, danmaku.ErrNotFound) {
+					return
 				}
+				a.danmakuKey = ""
+				a.setDanmakuFailed(true)
+				a.toast(T("弹幕加载失败"))
 				return
 			}
+			a.setDanmakuFailed(false)
 			a.danmakuTrack.Set(track)
+			if manual {
+				a.toast(T("弹幕已切换"))
+			}
 		})
 	}()
+}
+
+func (a *App) cancelDanmakuFetch() {
+	if a.danmakuCancel != nil {
+		a.danmakuCancel()
+		a.danmakuCancel = nil
+	}
+}
+
+func (a *App) setDanmakuFailed(failed bool) {
+	if a.danmakuFailed != nil {
+		a.danmakuFailed.Set(failed)
+	}
+}
+
+func (a *App) retryDanmaku() {
+	if a.danmakuOn == nil {
+		return
+	}
+	if !a.danmakuOn.Peek() {
+		a.danmakuOn.Set(true)
+		if a.store != nil {
+			_ = a.store.UpdateSettings(func(st *store.Settings) { st.Danmaku = true })
+		}
+	}
+	a.cancelDanmakuFetch()
+	a.danmakuLoading = false
+	a.setDanmakuFailed(false)
+	a.loadDanmaku(a.playerInfo.Peek())
+	a.showPlayerChrome()
 }
 
 func (a *App) clearDanmakuManual() {
@@ -190,9 +240,11 @@ func (a *App) clearDanmakuManual() {
 
 // resetDanmaku drops the current track and invalidates in-flight fetches.
 func (a *App) resetDanmaku() {
+	a.cancelDanmakuFetch()
 	a.danmakuGen.Add(1)
 	a.danmakuKey = ""
 	a.danmakuLoading = false
+	a.setDanmakuFailed(false)
 	if a.danmakuTrack != nil {
 		a.danmakuTrack.Set(nil)
 	}
@@ -213,6 +265,9 @@ func (a *App) toggleDanmaku() {
 		a.loadDanmaku(a.playerInfo.Peek())
 		a.toast(T("弹幕已开启"))
 	} else {
+		a.cancelDanmakuFetch()
+		a.danmakuGen.Add(1)
+		a.danmakuLoading = false
 		a.toast(T("弹幕已关闭"))
 	}
 	a.showPlayerChrome()

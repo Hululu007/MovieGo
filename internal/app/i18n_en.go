@@ -448,5 +448,8 @@ var enStrings = map[string]string{
 	"当前：%s · 第 %d 集":                    "Current: %s · Episode %d",
 	"当前：%s":                             "Current: %s",
 	"输入片名搜索弹幕，选择一条候选即可切换弹幕来源": "Search by title and pick a candidate to change the danmaku source.",
-	"弹幕加载失败": "Failed to load danmaku",
+	"弹幕加载失败":  "Failed to load danmaku",
+	"正在加载弹幕…": "Loading danmaku…",
+	"弹幕已切换":   "Danmaku switched",
+	"重新加载弹幕":  "Reload danmaku",
 }

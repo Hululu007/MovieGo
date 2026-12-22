@@ -31,10 +31,18 @@ func (a *App) toggleDanmakuPanel() {
 }
 
 func (a *App) hideDanmakuPanel() {
+	a.cancelDanmakuSearch()
 	a.danmakuSearchGen.Add(1)
 	if a.danmakuOpen != nil && a.danmakuOpen.Peek() {
 		a.persistDanmakuStyle()
 		a.danmakuOpen.Set(false)
+	}
+}
+
+func (a *App) cancelDanmakuSearch() {
+	if a.danmakuSearchCancel != nil {
+		a.danmakuSearchCancel()
+		a.danmakuSearchCancel = nil
 	}
 }
 
@@ -137,18 +145,21 @@ func (a *App) startDanmakuSearch() {
 	if c == nil || a.danmu == nil || a.uiCtx.Err() != nil {
 		return
 	}
+	a.cancelDanmakuSearch()
 	gen := a.danmakuSearchGen.Add(1)
 	a.danmakuSearching.Set(true)
 	a.danmakuSearched.Set(false)
 	a.danmakuCandidates.Set(nil)
+	ctx, cancel := context.WithTimeout(a.uiCtx, 45*time.Second)
+	a.danmakuSearchCancel = cancel
 	go func() {
-		ctx, cancel := context.WithTimeout(a.uiCtx, 30*time.Second)
 		defer cancel()
 		cands, err := a.danmu.Search(ctx, danmaku.Query{Name: keyword})
 		c.Post(func() {
 			if a.danmakuSearchGen.Load() != gen {
 				return
 			}
+			a.danmakuSearchCancel = nil
 			a.danmakuSearching.Set(false)
 			if err != nil {
 				a.danmakuSearchErr.Set(T("搜索弹幕失败，请稍后重试"))
@@ -164,7 +175,7 @@ func (a *App) startDanmakuSearch() {
 // its comments immediately.
 func (a *App) useDanmakuCandidate(c danmaku.Candidate) {
 	q, _ := a.danmakuSearchQuery()
-	if a.danmu == nil || strings.TrimSpace(q.Name) == "" {
+	if a.danmu == nil || strings.TrimSpace(q.Name) == "" || strings.TrimSpace(c.URL) == "" {
 		return
 	}
 	key := danmakuSessionKey(q)
@@ -174,17 +185,26 @@ func (a *App) useDanmakuCandidate(c danmaku.Candidate) {
 			_ = a.store.UpdateSettings(func(st *store.Settings) { st.Danmaku = true })
 		}
 	}
-	a.hideDanmakuPanel()
+	// Update the manual selection and start the fetch before closing the
+	// panel, so changing the panel state cannot swallow the switch.
 	a.danmakuManualKey = key
 	a.danmakuManualCandidate = c
-	a.danmakuGen.Add(1)
+	a.danmakuKey = key
+	a.setDanmakuFailed(false)
+	a.cancelDanmakuFetch()
+	gen := a.danmakuGen.Add(1)
 	a.danmakuLoading = false
-	a.danmakuTrack.Set(nil)
-	a.danmakuView.reset()
-	if a.danmakuKey != key {
-		a.danmakuKey = key
+	already := false
+	if tr := a.danmakuTrack.Peek(); tr != nil && tr.Candidate.URL == strings.TrimSpace(c.URL) {
+		already = true
 	}
-	a.loadDanmaku(a.playerInfo.Peek())
+	if !already {
+		a.startDanmakuFetch(q, true, c, gen)
+		if a.danmakuLoading {
+			a.toast(T("正在加载弹幕…"))
+		}
+	}
+	a.hideDanmakuPanel()
 	a.showPlayerChrome()
 }
 
@@ -230,6 +250,12 @@ func (a *App) danmakuPanel() {
 				s.FontSize(12), s.TextColor(s.RGBA(255, 255, 255, 0.5)), s.MaxLines(1), s.MinWidth(0),
 			))
 			ui.Box().Style(s.Grow(1))
+			ui.Show(func() bool {
+				return a.danmakuFailed != nil && a.danmakuFailed.Get()
+			}, func() {
+				ui.Button(T("重试")).Label(T("重新加载弹幕")).Style(danmakuPillStyle(func() bool { return false })).
+					OnClick(a.retryDanmaku)
+			})
 			ui.Button(func() string {
 				if a.danmakuOn.Get() {
 					return T("弹幕已开启")

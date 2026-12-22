@@ -88,8 +88,12 @@ func (a *App) heroSlide(i int) {
 
 func (a *App) heroSlideBody(items []doubanmeta.Subject, i int, item doubanmeta.Subject) {
 	// The artwork follows the TMDB backdrop and the Douban still as they
-	// stream in for this slide.
-	ui.Dynamic(func() {
+	// stream in for this slide. Key the rebuild on the artwork itself so
+	// updates for other slides in the shared maps do not remake this image.
+	// Do not put an enter/scale animation here: each artwork update would
+	// replay it and make the hero pulse several times during startup. The
+	// slide container already animates when the slide changes.
+	ui.DynamicOn(func() string {
 		art := a.heroTMDB.Get()[item.ID]
 		if art == "" {
 			art = a.heroStills.Get()[item.ID]
@@ -97,9 +101,11 @@ func (a *App) heroSlideBody(items []doubanmeta.Subject, i int, item doubanmeta.S
 		if art == "" {
 			art = doubanmeta.HighResPoster(item.Cover)
 		}
+		return art
+	}, func(art string) {
 		if art != "" {
 			posterImage(art, netimage.Options{MaxSide: 2400, Placeholder: ovInk, Fit: ui.Cover}).Style(s.Of(
-				absFill, ui.Animate(cardMotion), s.Enter(s.Scale(1.04)),
+				absFill,
 			))
 		} else {
 			heroScrims()

@@ -236,9 +236,11 @@ type App struct {
 	danmakuSize            *ui.Signal[float64]
 	danmakuArea            *ui.Signal[float64]
 	danmakuTrack           *ui.Signal[*danmaku.Track]
+	danmakuFailed          *ui.Signal[bool]
 	danmakuKey             string
 	danmakuLoading         bool
 	danmakuGen             atomic.Int64
+	danmakuCancel          context.CancelFunc
 	danmakuView            danmakuOverlay
 	danmakuManualKey       string
 	danmakuManualCandidate danmaku.Candidate
@@ -251,6 +253,7 @@ type App struct {
 	danmakuOnlyEp          *ui.Signal[bool]
 	danmakuSearchKey       string
 	danmakuSearchGen       atomic.Int64
+	danmakuSearchCancel    context.CancelFunc
 	// Baseline for measuring the loading speed from the forward cache.
 	speedBaseBytes int64
 	speedBaseAt    time.Time
@@ -458,6 +461,7 @@ func New(resDir string, st *store.Store) (*App, error) {
 		danmakuSize:       ui.NewSignal(clampDanmakuSize(settings.DanmakuSize)),
 		danmakuArea:       ui.NewSignal(clampDanmakuArea(settings.DanmakuArea)),
 		danmakuTrack:      ui.NewSignalFunc[*danmaku.Track](nil, nil),
+		danmakuFailed:     ui.NewSignal(false),
 		danmakuOpen:       ui.NewSignal(false),
 		danmakuKeyword:    ui.NewSignal(""),
 		danmakuCandidates: ui.NewSignalFunc[[]danmaku.Candidate](nil, nil),

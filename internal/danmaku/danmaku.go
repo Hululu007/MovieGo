@@ -83,44 +83,81 @@ type CandidateInfo struct {
 
 // Client talks to a LogVar Danmu API deployment.
 type Client struct {
-	base       string
-	http       *http.Client
-	mu         sync.Mutex
-	cache      map[string]*Track
-	cacheOrder []string
+	bases       []string
+	http        *http.Client
+	mu          sync.Mutex
+	cache       map[string]*Track
+	cacheOrder  []string
+	searchCache map[string][]Candidate
+	searchOrder []string
+	disk        *diskCache
 }
 
-const maxCachedTracks = 4
+const (
+	maxCachedTracks   = 4
+	maxCachedSearches = 32
+)
 
-// NewClient uses MOVIEGO_DANMAKU_URL when set, else DefaultBase.
-func NewClient() *Client {
-	base := strings.TrimRight(strings.TrimSpace(os.Getenv("MOVIEGO_DANMAKU_URL")), "/")
-	if base == "" {
-		base = DefaultBase
+func splitBaseList(raw string) []string {
+	var out []string
+	for _, part := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == ';' || r == '\n' || r == '\r'
+	}) {
+		if base := strings.TrimRight(strings.TrimSpace(part), "/"); base != "" {
+			out = append(out, base)
+		}
 	}
-	return NewClientWithBase(base)
+	return out
+}
+
+// NewClient uses MOVIEGO_DANMAKU_URL as the primary service and optional
+// MOVIEGO_DANMAKU_BACKUP_URLS (comma or semicolon separated) as fallbacks.
+func NewClient() *Client {
+	bases := splitBaseList(os.Getenv("MOVIEGO_DANMAKU_URL"))
+	if len(bases) == 0 {
+		bases = []string{DefaultBase}
+	}
+	bases = append(bases, splitBaseList(os.Getenv("MOVIEGO_DANMAKU_BACKUP_URLS"))...)
+	bases = append(bases, splitBaseList(os.Getenv("MOVIEGO_DANMAKU_BACKUP_URL"))...)
+	return newClientWithBases(bases)
 }
 
 // NewClientWithBase creates a client for a service root or token path.
 func NewClientWithBase(base string) *Client {
+	return newClientWithBases([]string{base})
+}
+
+func newClientWithBases(bases []string) *Client {
+	seen := map[string]bool{}
+	list := make([]string, 0, len(bases))
+	for _, base := range bases {
+		base = strings.TrimRight(strings.TrimSpace(base), "/")
+		if base == "" || seen[base] {
+			continue
+		}
+		seen[base] = true
+		list = append(list, base)
+	}
 	return &Client{
-		base:  strings.TrimRight(strings.TrimSpace(base), "/"),
-		http:  &http.Client{Timeout: 90 * time.Second},
-		cache: map[string]*Track{},
+		bases:       list,
+		http:        &http.Client{Timeout: 90 * time.Second},
+		cache:       map[string]*Track{},
+		searchCache: map[string][]Candidate{},
+		disk:        newDefaultDiskCache(),
 	}
 }
 
-func (c *Client) searchEndpoint() string {
-	if strings.HasSuffix(c.base, "/danmaku") {
-		return c.base
+func (c *Client) searchEndpoint(base string) string {
+	if strings.HasSuffix(base, "/danmaku") {
+		return base
 	}
-	return c.base + "/danmaku"
+	return base + "/danmaku"
 }
 
 // Load searches for the episode, picks the best matching candidate and
 // parses its comments. Results are cached in memory per title + episode.
 func (c *Client) Load(ctx context.Context, q Query) (*Track, error) {
-	if c == nil || c.base == "" {
+	if c == nil || len(c.bases) == 0 {
 		return nil, ErrNotFound
 	}
 	if strings.TrimSpace(q.Name) == "" {
@@ -133,52 +170,62 @@ func (c *Client) Load(ctx context.Context, q Query) (*Track, error) {
 	if cached != nil {
 		return cached, nil
 	}
-	candidates, err := c.Search(ctx, q)
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for _, base := range c.bases {
+		candidates, err := c.searchBase(ctx, base, q)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			lastErr = err
+			continue
+		}
+		matched := selectCandidates(q, candidates)
+		for i, cand := range matched {
+			if i >= 4 {
+				break
+			}
+			track, err := c.fetchCandidate(ctx, cand)
+			if err != nil {
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				lastErr = err
+				continue
+			}
+			c.cachePut(key, track)
+			return track, nil
+		}
 	}
-	matched := selectCandidates(q, candidates)
-	if len(matched) == 0 {
-		return nil, ErrNotFound
+	if lastErr != nil {
+		return nil, lastErr
 	}
-	track, err := c.fetchTrack(ctx, jsonCommentURL(matched[0].URL), 64<<20)
-	if err != nil {
-		return nil, err
-	}
-	if len(track.Items) == 0 {
-		return nil, ErrNotFound
-	}
-	track.Candidate = matched[0]
-	c.cachePut(key, track)
-	return track, nil
+	return nil, ErrNotFound
 }
 
 // LoadCandidate loads comments from one candidate URL picked by hand, such
 // as from a search result.
 func (c *Client) LoadCandidate(ctx context.Context, cand Candidate) (*Track, error) {
-	if c == nil || c.base == "" {
+	if c == nil {
 		return nil, ErrNotFound
 	}
-	rawURL := strings.TrimSpace(cand.URL)
-	u, err := url.Parse(rawURL)
+	cand.Name = strings.TrimSpace(cand.Name)
+	cand.URL = strings.TrimSpace(cand.URL)
+	u, err := url.Parse(cand.URL)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, ErrBadResponse
 	}
-	key := "url:" + rawURL
+	key := "url:" + cand.Name + "|" + cand.URL
 	c.mu.Lock()
 	cached := c.cache[key]
 	c.mu.Unlock()
 	if cached != nil {
 		return cached, nil
 	}
-	track, err := c.fetchTrack(ctx, jsonCommentURL(rawURL), 64<<20)
+	track, err := c.fetchCandidate(ctx, cand)
 	if err != nil {
 		return nil, err
 	}
-	if len(track.Items) == 0 {
-		return nil, ErrNotFound
-	}
-	track.Candidate = Candidate{Name: strings.TrimSpace(cand.Name), URL: rawURL}
 	c.cachePut(key, track)
 	return track, nil
 }
@@ -196,49 +243,109 @@ func (c *Client) cachePut(key string, track *Track) {
 	c.mu.Unlock()
 }
 
-func (c *Client) fetchTrack(ctx context.Context, rawURL string, limit int64) (*Track, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
+func (c *Client) searchCacheGet(key string) ([]Candidate, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	cached, ok := c.searchCache[key]
+	if !ok {
+		return nil, false
 	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "MovieGo/1.0")
-	resp, err := c.http.Do(req)
-	if err != nil {
-		return nil, err
+	return append([]Candidate(nil), cached...), true
+}
+
+func (c *Client) searchCachePut(key string, candidates []Candidate) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.searchCache[key]; !exists {
+		c.searchOrder = append(c.searchOrder, key)
+		if len(c.searchOrder) > maxCachedSearches {
+			delete(c.searchCache, c.searchOrder[0])
+			c.searchOrder = c.searchOrder[1:]
+		}
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("danmaku: http %d", resp.StatusCode)
-	}
-	lr := &io.LimitedReader{R: resp.Body, N: limit + 1}
-	track, err := ParseCommentsReader(lr)
-	if err != nil {
-		return nil, err
-	}
-	if lr.N <= 0 {
+	c.searchCache[key] = append([]Candidate(nil), candidates...)
+}
+
+func (c *Client) fetchCandidate(ctx context.Context, cand Candidate) (*Track, error) {
+	cand.Name = strings.TrimSpace(cand.Name)
+	cand.URL = strings.TrimSpace(cand.URL)
+	u, err := url.Parse(cand.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, ErrBadResponse
 	}
+	key := diskCacheKey(cand)
+	if data, ok := c.disk.read(key); ok {
+		if track, err := ParseComments(data); err == nil && len(track.Items) > 0 {
+			track.Candidate = cand
+			return track, nil
+		}
+	}
+	body, err := c.getBytesWithRetry(ctx, jsonCommentURL(cand.URL), 64<<20, 30*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	track, err := ParseComments(body)
+	if err != nil {
+		return nil, err
+	}
+	if len(track.Items) == 0 {
+		return nil, ErrNotFound
+	}
+	c.disk.write(key, body)
+	track.Candidate = cand
 	return track, nil
 }
 
 // Search queries the FongMi /danmaku endpoint for candidates.
 func (c *Client) Search(ctx context.Context, q Query) ([]Candidate, error) {
-	if c == nil || c.base == "" {
+	if c == nil || len(c.bases) == 0 {
 		return nil, ErrNotFound
 	}
-	u, err := url.Parse(c.searchEndpoint())
+	var firstErr error
+	empty := false
+	for _, base := range c.bases {
+		candidates, err := c.searchBase(ctx, base, q)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if len(candidates) > 0 {
+			return candidates, nil
+		}
+		empty = true
+	}
+	if empty {
+		return []Candidate{}, nil
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return []Candidate{}, nil
+}
+
+func (c *Client) searchBase(ctx context.Context, base string, q Query) ([]Candidate, error) {
+	name := cleanSearchName(q.Name)
+	ep := strings.TrimSpace(q.SearchEpisode)
+	cacheKey := base + "\n" + name + "\n" + ep
+	if cached, ok := c.searchCacheGet(cacheKey); ok {
+		return cached, nil
+	}
+	u, err := url.Parse(c.searchEndpoint(base))
 	if err != nil || u.Scheme == "" || u.Host == "" {
 		return nil, fmt.Errorf("danmaku: invalid service url")
 	}
 	params := u.Query()
-	params.Set("name", strings.TrimSpace(q.Name))
-	if ep := strings.TrimSpace(q.SearchEpisode); ep != "" {
+	params.Set("name", name)
+	if ep != "" {
 		params.Set("episode", ep)
 	}
 	u.RawQuery = params.Encode()
-	body, err := c.get(ctx, u.String(), 1<<20)
+	body, err := c.getBytesWithRetry(ctx, u.String(), 1<<20, 12*time.Second)
 	if err != nil {
 		return nil, err
 	}
@@ -261,10 +368,73 @@ func (c *Client) Search(ctx context.Context, q Query) ([]Candidate, error) {
 		}
 		out = append(out, Candidate{Name: strings.TrimSpace(row.Name), URL: rawURL})
 	}
+	c.searchCachePut(cacheKey, out)
 	return out, nil
 }
 
-func (c *Client) get(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
+type httpStatusError struct{ code int }
+
+func (e *httpStatusError) Error() string {
+	return fmt.Sprintf("danmaku: http %d", e.code)
+}
+
+func retryableDanmakuError(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var statusErr *httpStatusError
+	if errors.As(err, &statusErr) {
+		return statusErr.code == http.StatusRequestTimeout ||
+			statusErr.code == http.StatusTooManyRequests ||
+			statusErr.code >= 500
+	}
+	if errors.Is(err, ErrNotFound) {
+		return false
+	}
+	return true
+}
+
+const maxRequestAttempts = 3
+
+func (c *Client) getBytesWithRetry(ctx context.Context, rawURL string, limit int64, attemptTimeout time.Duration) ([]byte, error) {
+	var lastErr error
+	for attempt := 0; attempt < maxRequestAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		reqCtx := ctx
+		cancel := func() {}
+		if attemptTimeout > 0 {
+			reqCtx, cancel = context.WithTimeout(ctx, attemptTimeout)
+		}
+		data, err := c.getOnce(reqCtx, rawURL, limit)
+		cancel()
+		if err == nil {
+			return data, nil
+		}
+		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		retryable := retryableDanmakuError(err) || errors.Is(err, context.DeadlineExceeded)
+		if attempt == maxRequestAttempts-1 || !retryable {
+			return nil, err
+		}
+		timer := time.NewTimer(time.Duration(attempt+1) * 400 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return nil, lastErr
+}
+
+func (c *Client) getOnce(ctx context.Context, rawURL string, limit int64) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return nil, err
@@ -278,7 +448,7 @@ func (c *Client) get(ctx context.Context, rawURL string, limit int64) ([]byte, e
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("danmaku: http %d", resp.StatusCode)
+		return nil, &httpStatusError{code: resp.StatusCode}
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
@@ -530,13 +700,23 @@ func DescribeCandidate(c Candidate) CandidateInfo {
 // --- matching ---------------------------------------------------------------
 
 var (
-	yearRe        = regexp.MustCompile(`[（(]\s*((?:19|20)\d{2})\s*[)）]`)
+	yearRe        = regexp.MustCompile(`[\[【（(]\s*((?:19|20)\d{2})\s*[\]】）)]`)
 	cnEpisodeRe   = regexp.MustCompile(`第\s*([0-9零〇一二两三四五六七八九十百]+)\s*[集话話期回]`)
 	seRe          = regexp.MustCompile(`(?:^|[^a-z0-9])s\d{1,2}\s*[._-]?\s*e(\d{1,4})(?:[^0-9]|$)`)
 	epRe          = regexp.MustCompile(`(?:^|[^a-z0-9])(?:episode|ep|e)\s*(\d{1,4})(?:[^0-9]|$)`)
-	bracketNumRe  = regexp.MustCompile(`[\[【（(]\s*(\d{1,4})\s*[\]】）)]`)
+	bracketNumRe  = regexp.MustCompile(`[\[【（(]\s*(\d{1,3})\s*[\]】）)]`)
 	digitsOnlyRe  = regexp.MustCompile(`^\d{1,4}$`)
 	allEventRegex = cnEpisodeRe
+
+	titleBracketRe = regexp.MustCompile(`[\[【(（][^\]】)）]*[\]】)）]`)
+	yearTokenRe    = regexp.MustCompile(`^(?:19|20)\d{2}$`)
+	qualityTagRe   = regexp.MustCompile(`(?i)^(?:4k|8k|hd|bd|tc|ts|hdr|uhd|1080p?|720p?|2160p?|蓝光|高清|超清|标清|国语|粤语|国粤|中字|中英字幕|双语|未删减|完整版|完结|全集|更新至.*)$`)
+
+	dateRe  = regexp.MustCompile(`(?i)\d{4}[-_.]\d{1,2}[-_.]\d{1,2}`)
+	sizeRe  = regexp.MustCompile(`(?i)\d+(?:\.\d+)?\s*(?:gib|gb|mib|mb|kib|kb)\b`)
+	fpsRe   = regexp.MustCompile(`(?i)\d+(?:\.\d+)?\s*fps\b`)
+	resRe   = regexp.MustCompile(`(?i)(?:\d{3,4}[pi]|[248]k)\b`)
+	codecRe = regexp.MustCompile(`(?i)\b(?:[hx]\.?26[45]|av1)\b`)
 )
 
 func normalizeTitle(raw string) string {
@@ -588,14 +768,49 @@ func digitsOnly(s string) bool {
 	return s != ""
 }
 
+func cleanSearchName(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	fields := strings.Fields(titleBracketRe.ReplaceAllString(s, " "))
+	kept := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if qualityTagRe.MatchString(f) {
+			continue
+		}
+		if len(kept) > 0 && yearTokenRe.MatchString(f) {
+			continue
+		}
+		kept = append(kept, f)
+	}
+	if len(kept) == 0 {
+		return s
+	}
+	return strings.Join(kept, " ")
+}
+
 func splitQueryTitle(raw string) (string, string) {
 	s := strings.TrimSpace(raw)
 	year := ""
-	if loc := yearRe.FindStringSubmatchIndex(s); loc != nil {
-		year = s[loc[2]:loc[3]]
-		s = strings.TrimSpace(s[:loc[0]] + " " + s[loc[1]:])
+	if m := yearRe.FindStringSubmatch(s); m != nil {
+		year = m[1]
 	}
-	return normalizeTitle(s), year
+	fields := strings.Fields(titleBracketRe.ReplaceAllString(s, " "))
+	kept := make([]string, 0, len(fields))
+	for _, f := range fields {
+		if qualityTagRe.MatchString(f) {
+			continue
+		}
+		if len(kept) > 0 && yearTokenRe.MatchString(f) {
+			if year == "" {
+				year = f
+			}
+			continue
+		}
+		kept = append(kept, f)
+	}
+	return normalizeTitle(strings.Join(kept, " ")), year
 }
 
 // candidateInfo extracts the work title, year and episode number from a
@@ -766,7 +981,54 @@ func ParseEpisodeNumber(name string) (int, bool) {
 			return n, true
 		}
 	}
+	return looseEpisodeNumber(s)
+}
+
+// looseEpisodeNumber handles release-style file names such as
+// "[2.32GB]04_4K.mp4" or "[1.61GB] （2024）4K 03 4K.mp4". It drops common
+// metadata tokens (sizes, resolutions, frame rates, codecs, dates) first,
+// then takes the first standalone brief number that is not part of a
+// decimal or an alphanumeric token.
+func looseEpisodeNumber(s string) (int, bool) {
+	for _, re := range []*regexp.Regexp{dateRe, sizeRe, fpsRe, resRe, codecRe} {
+		s = re.ReplaceAllString(s, " ")
+	}
+	for i := 0; i < len(s); {
+		if s[i] < '0' || s[i] > '9' {
+			i++
+			continue
+		}
+		j := i
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j++
+		}
+		if n := j - i; n >= 1 && n <= 3 && !asciiLetterAt(s, i-1) && !asciiLetterAt(s, j) &&
+			!decimalDigitAt(s, i, j) {
+			if v, err := strconv.Atoi(s[i:j]); err == nil && v > 0 {
+				return v, true
+			}
+		}
+		i = j
+	}
 	return 0, false
+}
+
+func asciiLetterAt(s string, i int) bool {
+	if i < 0 || i >= len(s) {
+		return false
+	}
+	c := s[i]
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func decimalDigitAt(s string, start, end int) bool {
+	if start >= 2 && s[start-1] == '.' && s[start-2] >= '0' && s[start-2] <= '9' {
+		return true
+	}
+	if end+1 < len(s) && s[end] == '.' && s[end+1] >= '0' && s[end+1] <= '9' {
+		return true
+	}
+	return false
 }
 
 func parseChineseNumber(raw string) (int, bool) {
