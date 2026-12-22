@@ -79,6 +79,9 @@ type Bridge struct {
 	seq      atomic.Int64
 	closed   bool
 	paused   bool
+	// resumeCh is closed by Resume or Close to wake calls waiting in Start
+	// while paused for an update.
+	resumeCh chan struct{}
 }
 
 var javaVersionRe = regexp.MustCompile(`version "([^"]+)"`)
@@ -274,16 +277,21 @@ func (b *Bridge) BaseURL() string {
 	return "http://127.0.0.1:" + strconv.Itoa(b.port)
 }
 
-// Start launches the bridge service if it is not already running.
+// Start launches the bridge service if it is not already running. While the
+// bridge is paused for an update it waits for the pause to end, so callers
+// during an update download do not fail; if the update installs, the app
+// restarts before that matters.
 func (b *Bridge) Start() error {
 	b.mu.Lock()
+	for b.paused && !b.closed {
+		ch := b.resumeCh
+		b.mu.Unlock()
+		<-ch
+		b.mu.Lock()
+	}
 	if b.closed {
 		b.mu.Unlock()
 		return errors.New("应用正在退出")
-	}
-	if b.paused {
-		b.mu.Unlock()
-		return errors.New("应用正在更新，桥接服务暂时不可用")
 	}
 	if b.state == BridgeRunning && b.port != 0 {
 		b.mu.Unlock()
@@ -553,6 +561,7 @@ func (b *Bridge) Stop() {
 func (b *Bridge) Close() {
 	b.mu.Lock()
 	b.closed = true
+	b.wakePausedLocked()
 	b.mu.Unlock()
 	b.Stop()
 }
@@ -564,7 +573,10 @@ func (b *Bridge) Close() {
 // update needs it stopped first.
 func (b *Bridge) PauseForUpdate() {
 	b.mu.Lock()
-	b.paused = true
+	if !b.paused {
+		b.paused = true
+		b.resumeCh = make(chan struct{})
+	}
 	b.mu.Unlock()
 	b.Stop()
 }
@@ -573,7 +585,16 @@ func (b *Bridge) PauseForUpdate() {
 func (b *Bridge) Resume() {
 	b.mu.Lock()
 	b.paused = false
+	b.wakePausedLocked()
 	b.mu.Unlock()
+}
+
+// wakePausedLocked wakes calls waiting in Start while paused. b.mu is held.
+func (b *Bridge) wakePausedLocked() {
+	if b.resumeCh != nil {
+		close(b.resumeCh)
+		b.resumeCh = nil
+	}
 }
 
 // Health checks the bridge's /health endpoint.

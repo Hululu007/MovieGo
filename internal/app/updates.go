@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 	"time"
 
 	"github.com/egoist/mygo"
 )
 
-const fallbackAppVersion = "0.1.1"
+const fallbackAppVersion = "0.1.2"
 
 func currentAppVersion() string {
 	if v := strings.TrimSpace(mygo.App.Version()); v != "" {
@@ -47,13 +48,11 @@ func updateStatusText(state, detail, progress string) string {
 }
 
 // checkForUpdates asks the built-in update feed whether a newer version is
-// available. With auto set, an available update is downloaded and installed
-// at once when automatic updates are enabled.
-func (a *App) checkForUpdates(auto bool) {
+// available. An available update is downloaded and installed at once when
+// automatic updates are enabled; otherwise it stays pending and the top bar
+// shows the update prompt.
+func (a *App) checkForUpdates() {
 	if a.updateBusy.Peek() {
-		return
-	}
-	if auto && !a.autoUpdate.Peek() {
 		return
 	}
 	c := a.ctx
@@ -62,6 +61,7 @@ func (a *App) checkForUpdates(auto bool) {
 	a.updateDetail.Set("")
 	a.updateProgress.Set("")
 	a.updateAvail.Set("")
+	a.pendingUpdate = nil
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 		defer cancel()
@@ -122,8 +122,9 @@ func (a *App) installUpdate(up *mygo.Update) {
 		// The bridge service runs from the install directory (its jar, the
 		// bundled runtime, and its working directory is the bridge folder).
 		// Windows refuses to replace those files while it runs, so stop it
-		// before installing; resume it if the install fails.
-		wasRunning := a.bridge != nil && a.bridge.IsRunning()
+		// before installing; resume it if the install fails. Other systems
+		// replace the files of a running app without stopping it.
+		wasRunning := runtime.GOOS == "windows" && a.bridge != nil && a.bridge.IsRunning()
 		a.pauseBridgeForUpdate()
 		err := up.Install(ctx, func(downloaded, total int64) {
 			if c == nil {
@@ -165,15 +166,16 @@ func (a *App) installUpdate(up *mygo.Update) {
 
 // pauseBridgeForUpdate stops the bridge so its files can be replaced.
 func (a *App) pauseBridgeForUpdate() {
-	if a.bridge != nil {
-		a.bridge.PauseForUpdate()
+	if runtime.GOOS != "windows" || a.bridge == nil {
+		return
 	}
+	a.bridge.PauseForUpdate()
 }
 
 // resumeBridgeAfterUpdate undoes pauseBridgeForUpdate when the app keeps
 // running after an update attempt.
 func (a *App) resumeBridgeAfterUpdate(wasRunning bool) {
-	if a.bridge == nil {
+	if runtime.GOOS != "windows" || a.bridge == nil {
 		return
 	}
 	a.bridge.Resume()
@@ -196,7 +198,7 @@ func (a *App) maybeAutoCheckUpdate() {
 		// Check on every start: with automatic updates on, the new version
 		// downloads and installs at once; otherwise the top bar shows the
 		// update prompt and the user decides when to install it.
-		c.Post(func() { a.checkForUpdates(false) })
+		c.Post(func() { a.checkForUpdates() })
 	}
 }
 

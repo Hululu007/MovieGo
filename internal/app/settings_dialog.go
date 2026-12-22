@@ -298,7 +298,7 @@ func (a *App) settingsUpdatePane() {
 					s.Shadow(s.BoxShadow{Y: 1, Blur: 4, Color: colShadow}),
 					ui.Animate(softMotion),
 					s.Hover(s.Background(colCard), s.BorderColor(colLineHi), s.Y(-1)),
-				)).OnClick(func() { a.checkForUpdates(false) }).Children(func() {
+				)).OnClick(func() { a.checkForUpdates() }).Children(func() {
 					ui.Show(a.updateBusy, func() {
 						ui.Spinner().Style(s.Of(s.Width(14), s.Height(14), s.TextColor(colInk)))
 					}, func() {
@@ -328,7 +328,7 @@ func (a *App) settingsUpdatePane() {
 					}).Style(s.Of(s.FontSize(12.5), s.TextColor(colText), s.LineHeight(1.5), s.Grow(1)))
 				})
 				ui.Show(func() bool {
-					return (a.updateState.Get() == "available" || a.updateState.Get() == "error") &&
+					return (a.updateState.Get() == "available" || a.updateState.Get() == "error" || a.updateState.Get() == "installError") &&
 						a.updateAvail.Get() != "" && !a.updateBusy.Get()
 				}, func() {
 					ui.Row().Style(s.Of(s.Align(s.Center))).Children(func() {

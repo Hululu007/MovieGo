@@ -483,7 +483,7 @@ func (a *App) navUpdateBadge() {
 			return false
 		}
 		switch a.updateState.Get() {
-		case "available", "downloading", "installing":
+		case "available", "downloading", "installing", "installError":
 			return true
 		}
 		return false
