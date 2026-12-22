@@ -3,34 +3,19 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	mpv "github.com/arixbit/mygo-player"
-	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/ui"
 
 	"moviego/internal/danmaku"
 	"moviego/internal/store"
 )
 
-const (
-	danmakuScrollSec       = 8.0
-	danmakuFixedSec        = 4.0
-	danmakuMaxPerSec       = 12
-	danmakuGap             = 24
-	danmakuLineHeightRatio = 1.5
-	// 30 fps is smooth enough for scrolling text and keeps the repaint
-	// cost well below the window's full refresh rate.
-	danmakuFPS = 30
-)
-
-var (
-	// One offset shadow pass behind the text keeps it readable without the
-	// cost of a full multi-pass outline.
-	danmakuShadowOffset = [2]float32{1.2, 1.2}
-)
+const danmakuASSFilePrefix = "moviego-danmaku-"
 
 func clampDanmakuSize(v float64) float64 {
 	if v < store.MinDanmakuSize {
@@ -124,7 +109,7 @@ func (a *App) loadDanmaku(sess *playSession) {
 		a.danmakuKey = key
 		a.danmakuTrack.Set(nil)
 		a.danmakuLoading = false
-		a.danmakuView.reset()
+		a.clearDanmakuSubtitle()
 	}
 	if a.danmakuLoading || a.danmakuTrack.Peek() != nil {
 		return
@@ -173,6 +158,7 @@ func (a *App) loadDanmaku(sess *playSession) {
 				return
 			}
 			a.danmakuTrack.Set(track)
+			a.syncDanmakuSubtitle()
 		})
 	}()
 }
@@ -190,7 +176,7 @@ func (a *App) resetDanmaku() {
 	if a.danmakuTrack != nil {
 		a.danmakuTrack.Set(nil)
 	}
-	a.danmakuView.reset()
+	a.clearDanmakuSubtitle()
 }
 
 // toggleDanmaku flips the 弹幕 switch, saves it, and loads comments on demand.
@@ -205,464 +191,159 @@ func (a *App) toggleDanmaku() {
 	}
 	if on {
 		a.loadDanmaku(a.playerInfo.Peek())
+		a.syncDanmakuSubtitle()
 		a.toast(T("弹幕已开启"))
 	} else {
+		if p := a.player.Peek(); p != nil && a.danmakuSubID != 0 {
+			_ = p.SetSecondarySubtitleVisible(false)
+		}
 		a.toast(T("弹幕已关闭"))
 	}
 	a.showPlayerChrome()
 }
 
-// danmakuLayer paints the scrolling comments over the video, below the
-// player chrome and above the click-to-pause layer. It passes input through.
-func (a *App) danmakuLayer() {
-	box := ui.Box().PassThrough(true).Style(s.Of(
-		fillBoth, s.Position(s.Absolute), s.Top(0), s.Left(0), s.Overflow(s.Clip),
-	)).Draw(func(pt *ui.Painter, r ui.Rect) {
-		a.drawDanmaku(pt, r)
-	})
-	var (
-		lastTrack  *danmaku.Track
-		lastOn     bool
-		lastRate   float64
-		lastSize   float64
-		lastArea   float64
-		lastBusy   bool
-		lastState  mpv.State
-		lastPaused bool
-		lastBuffer bool
-		lastErr    string
-		first      = true
-	)
-	ui.Effect(func() {
-		st := a.pStatus.Get()
-		track := a.danmakuTrack.Get()
-		on := a.danmakuOn.Get()
-		rate := a.rate.Get()
-		size := a.danmakuSize.Get()
-		area := a.danmakuArea.Get()
-		busy := a.seekBusy.Get()
-		playing := track != nil && on && st.State == mpv.StatePlaying && !st.Paused && !st.Buffering && !busy
-		// While playing, the Draw callback requests its own frames, so
-		// position updates alone need no repaint here.
-		if !first && playing && lastTrack == track && lastOn == on && lastRate == rate &&
-			lastSize == size && lastArea == area &&
-			!lastBusy && !lastPaused && !lastBuffer && lastState == mpv.StatePlaying && lastErr == st.ErrMsg {
-			return
-		}
-		first = false
-		lastTrack, lastOn, lastRate, lastSize, lastArea, lastBusy = track, on, rate, size, area, busy
-		lastState, lastPaused, lastBuffer, lastErr = st.State, st.Paused, st.Buffering, st.ErrMsg
-		box.Repaint()
-	})
-}
-
-// --- overlay layout and paint ----------------------------------------------
-
-type danmakuPlaced struct {
-	item   *danmaku.Item
-	layout *ui.TextLayout
-	lane   int
-	width  float32
-}
-
-type danmakuLayout struct {
-	items       []*danmaku.Item
-	width       float32
-	height      float32
-	fontSize    float32
-	lineHeight  float32
-	areaFrac    float32
-	textStyle   s.Attr
-	lanes       int
-	cursor      int
-	lastTime    float64
-	hasLast     bool
-	active      []*danmakuPlaced
-	scrollTail  []*danmakuPlaced
-	topUntil    []float64
-	bottomUntil []float64
-	bucketSec   int
-	bucketCount int
-}
-
-type danmakuOverlay struct {
-	track      *danmaku.Track
-	layout     danmakuLayout
-	enginePos  float64
-	anchorPos  float64
-	anchorAt   time.Time
-	hasAnchor  bool
-	wasPlaying bool
-}
-
-func (ov *danmakuOverlay) reset() {
-	ov.track = nil
-	ov.layout.reset()
-	ov.enginePos = 0
-	ov.anchorPos = 0
-	ov.anchorAt = time.Time{}
-	ov.hasAnchor = false
-	ov.wasPlaying = false
-}
-
-func (l *danmakuLayout) hasScrollActive() bool {
-	for _, p := range l.active {
-		if p.item.Mode == danmaku.Scroll {
-			return true
-		}
-	}
-	return false
-}
-
-// nextEvent returns how long until the next comment starts or a fixed
-// comment leaves, for scheduling repaints while nothing scrolls.
-func (l *danmakuLayout) nextEvent(t float64) (time.Duration, bool) {
-	next := 0.0
-	hasNext := false
-	consider := func(at float64) {
-		if at > t && (!hasNext || at < next) {
-			next = at
-			hasNext = true
-		}
-	}
-	for _, p := range l.active {
-		if p.item.Mode != danmaku.Scroll {
-			consider(p.item.Time + danmakuFixedSec)
-		}
-	}
-	if l.cursor < len(l.items) {
-		consider(l.items[l.cursor].Time)
-	}
-	if !hasNext {
-		return 0, false
-	}
-	return time.Duration((next - t) * float64(time.Second)), true
-}
-
-func (l *danmakuLayout) reset() {
-	l.items = nil
-	l.width, l.height = 0, 0
-	l.fontSize, l.lineHeight, l.areaFrac = 0, 0, 0
-	l.lanes = 0
-	l.cursor = 0
-	l.lastTime = 0
-	l.hasLast = false
-	l.active = l.active[:0]
-	l.scrollTail = nil
-	l.topUntil = nil
-	l.bottomUntil = nil
-	l.bucketSec = -1
-	l.bucketCount = 0
-}
-
-func (l *danmakuLayout) setTrack(tr *danmaku.Track) {
-	l.reset()
-	if tr == nil || len(tr.Items) == 0 {
-		return
-	}
-	l.items = make([]*danmaku.Item, len(tr.Items))
-	for i := range tr.Items {
-		l.items[i] = &tr.Items[i]
-	}
-	l.bucketSec = -1
-}
-
-// configure updates the lane count, font size and display area for a new
-// video size or style and reports whether the layout changed.
-func (l *danmakuLayout) configure(width, height, fontSize, areaFrac float32) bool {
-	if fontSize <= 0 {
-		fontSize = float32(store.DefaultDanmakuSize)
-	}
-	if areaFrac <= 0 || areaFrac > 1 {
-		areaFrac = float32(store.DefaultDanmakuArea)
-	}
-	if width == l.width && height == l.height && l.lanes > 0 &&
-		fontSize == l.fontSize && areaFrac == l.areaFrac {
+func danmakuIsSubtitleTrack(tr mpv.Track) bool {
+	if tr.Type != mpv.TrackSub {
 		return false
 	}
-	l.width, l.height = width, height
-	l.fontSize = fontSize
-	l.areaFrac = areaFrac
-	l.lineHeight = fontSize * danmakuLineHeightRatio
-	l.textStyle = s.Of(s.FontSize(fontSize), s.FontWeight(s.Medium), s.NoWrap(true))
-	lanes := int((height * areaFrac) / l.lineHeight)
-	if lanes < 1 {
-		lanes = 1
-	}
-	l.lanes = lanes
-	l.active = l.active[:0]
-	l.scrollTail = make([]*danmakuPlaced, lanes)
-	l.topUntil = make([]float64, lanes)
-	l.bottomUntil = make([]float64, lanes)
-	for i := 0; i < lanes; i++ {
-		l.topUntil[i] = -1
-		l.bottomUntil[i] = -1
-	}
-	return true
+	return strings.HasPrefix(filepath.Base(tr.ExternalFilename), danmakuASSFilePrefix)
 }
 
-func (l *danmakuLayout) seek(t float64) {
-	l.active = l.active[:0]
-	for i := range l.scrollTail {
-		l.scrollTail[i] = nil
+// clearDanmakuSubtitle drops the applied ASS track state and its temp files.
+func (a *App) clearDanmakuSubtitle() {
+	if p := a.player.Peek(); p != nil && a.danmakuSubID != 0 {
+		_ = p.DisableSecondarySubtitleTrack()
 	}
-	for i := range l.topUntil {
-		l.topUntil[i] = -1
-		l.bottomUntil[i] = -1
+	a.danmakuSubID = 0
+	a.danmakuSubTrack = nil
+	a.danmakuSubSize = 0
+	a.danmakuSubArea = 0
+	for _, f := range a.danmakuSubFiles {
+		_ = os.Remove(f)
 	}
-	l.bucketSec = -1
-	l.bucketCount = 0
-	lo, hi := 0, len(l.items)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if l.items[mid].Time < t {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	l.cursor = lo
-	l.lastTime = t
-	l.hasLast = true
+	a.danmakuSubFiles = nil
 }
 
-// rebuild restores comments near t after a size or display-area change,
-// so settings apply to comments already on screen.
-func (l *danmakuLayout) rebuild(t float64) {
-	start := t - danmakuScrollSec
-	l.active = l.active[:0]
-	for i := range l.scrollTail {
-		l.scrollTail[i] = nil
-	}
-	for i := range l.topUntil {
-		l.topUntil[i] = -1
-		l.bottomUntil[i] = -1
-	}
-	l.bucketSec = -1
-	l.bucketCount = 0
-	lo, hi := 0, len(l.items)
-	for lo < hi {
-		mid := (lo + hi) / 2
-		if l.items[mid].Time < start {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	l.cursor = lo
-	l.lastTime = t
-	l.hasLast = true
-	l.advance(t)
-}
-
-func (l *danmakuLayout) advance(t float64) {
-	if len(l.items) == 0 {
-		l.active = l.active[:0]
+// syncDanmakuSubtitle makes the player's secondary ASS subtitle match the
+// current danmaku state, track and style.
+func (a *App) syncDanmakuSubtitle() {
+	if a.danmakuOn == nil || a.danmakuSize == nil || a.danmakuArea == nil {
 		return
 	}
-	if !l.hasLast || t < l.lastTime-0.25 || t-l.lastTime > 0.25 {
-		l.seek(t)
-	}
-	l.lastTime = t
-	for l.cursor < len(l.items) && l.items[l.cursor].Time <= t {
-		l.place(l.items[l.cursor], t)
-		l.cursor++
-	}
-	keep := l.active[:0]
-	for _, p := range l.active {
-		age := t - p.item.Time
-		if p.item.Mode == danmaku.Scroll && age > danmakuScrollSec {
-			continue
-		}
-		if p.item.Mode != danmaku.Scroll && age > danmakuFixedSec {
-			continue
-		}
-		keep = append(keep, p)
-	}
-	l.active = keep
-}
-
-func (l *danmakuLayout) place(item *danmaku.Item, now float64) {
-	sec := int(item.Time)
-	if sec != l.bucketSec {
-		l.bucketSec = sec
-		l.bucketCount = 0
-	}
-	if l.bucketCount >= danmakuMaxPerSec {
+	p := a.player.Peek()
+	if p == nil {
 		return
 	}
-	tl := ui.ShapeText(item.Text, l.textStyle, 0)
-	if tl == nil || tl.Width <= 0 {
+	snap := p.Snapshot()
+	if snap.State == mpv.StateIdle || snap.State == mpv.StateLoading {
 		return
 	}
-	width := tl.Width
-	if item.Mode == danmaku.Scroll {
-		lane := l.scrollLane(item, width, now)
-		if lane < 0 {
+	if !a.danmakuOn.Peek() {
+		if a.danmakuSubID != 0 {
+			_ = p.SetSecondarySubtitleVisible(false)
+		}
+		return
+	}
+	tr := a.danmakuTrack.Peek()
+	if tr == nil || len(tr.Items) == 0 || a.playerErr.Peek() != "" {
+		return
+	}
+	size := clampDanmakuSize(a.danmakuSize.Peek())
+	area := clampDanmakuArea(a.danmakuArea.Peek())
+	if a.danmakuSubID != 0 && a.danmakuSubTrack == tr && a.danmakuSubSize == size && a.danmakuSubArea == area {
+		if snap.SecondarySubTrackID == a.danmakuSubID && snap.SecondarySubVisible {
 			return
 		}
-		p := &danmakuPlaced{item: item, layout: tl, lane: lane, width: width}
-		l.scrollTail[lane] = p
-		l.active = append(l.active, p)
-		l.bucketCount++
+		if snap.SecondarySubTrackID == a.danmakuSubID {
+			_ = p.SetSecondarySubtitleVisible(true)
+		} else {
+			_ = p.SelectSecondarySubtitleTrack(a.danmakuSubID)
+		}
 		return
 	}
-	until := l.topUntil
-	if item.Mode == danmaku.Bottom {
-		until = l.bottomUntil
-	}
-	for i := range until {
-		if until[i] <= item.Time {
-			until[i] = item.Time + danmakuFixedSec
-			l.active = append(l.active, &danmakuPlaced{item: item, layout: tl, lane: i, width: width})
-			l.bucketCount++
-			return
-		}
-	}
+	a.applyDanmakuSubtitle(p, tr, size, area)
 }
 
-func (l *danmakuLayout) speed(w float32) float32 {
-	return (l.width + w) / danmakuScrollSec
-}
-
-func (l *danmakuLayout) scrollX(p *danmakuPlaced, t float64) float32 {
-	return l.width - float32(t-p.item.Time)*l.speed(p.width)
-}
-
-func (l *danmakuLayout) scrollLane(item *danmaku.Item, width float32, now float64) int {
-	for lane := 0; lane < len(l.scrollTail); lane++ {
-		prev := l.scrollTail[lane]
-		if prev == nil {
-			return lane
-		}
-		prevRight := l.scrollX(prev, now) + prev.width
-		if prevRight+danmakuGap > l.width {
-			continue
-		}
-		vPrev := l.speed(prev.width)
-		vNew := l.speed(width)
-		if vNew > vPrev {
-			prevExit := (l.scrollX(prev, now) + prev.width) / vPrev
-			newHeadAtExit := l.width - vNew*prevExit
-			if newHeadAtExit < danmakuGap {
-				continue
-			}
-		}
-		return lane
-	}
-	return -1
-}
-
-func (a *App) drawDanmaku(pt *ui.Painter, r ui.Rect) {
-	track := a.danmakuTrack.Peek()
-	if track == nil || len(track.Items) == 0 || r.W <= 0 || r.H <= 0 || !a.danmakuOn.Peek() {
+// applyDanmakuSubtitle writes a new ASS script and selects it as the secondary
+// subtitle track, so libmpv/libass draws the comments with the video.
+func (a *App) applyDanmakuSubtitle(p *mpv.Player, tr *danmaku.Track, size, area float64) {
+	content := danmaku.BuildASS(tr, size, area)
+	f, err := os.CreateTemp("", danmakuASSFilePrefix+"*.ass")
+	if err != nil {
 		return
 	}
-	ov := &a.danmakuView
-	if ov.track != track {
-		ov.track = track
-		ov.layout.setTrack(track)
-		ov.hasAnchor = false
+	name := f.Name()
+	if _, err := f.WriteString(content); err != nil {
+		f.Close()
+		_ = os.Remove(name)
+		return
 	}
-	fontSize := float32(clampDanmakuSize(a.danmakuSize.Peek()))
-	areaFrac := float32(clampDanmakuArea(a.danmakuArea.Peek()))
-	resized := ov.layout.configure(r.W, r.H, fontSize, areaFrac)
-	st := a.pStatus.Peek()
-	now := pt.Now()
-	rate := a.rate.Peek()
-	if rate <= 0 {
-		rate = 1
+	if err := f.Close(); err != nil {
+		_ = os.Remove(name)
+		return
 	}
-	playing := st.State == mpv.StatePlaying && !st.Paused && !st.Buffering && !a.seekBusy.Peek()
-	pos := st.Position
-	if playing && !ov.wasPlaying {
-		// Keep the frozen comments moving instead of clearing them on resume.
-		ov.anchorPos = pos
-		ov.anchorAt = now
+	beforeSnap := p.Snapshot()
+	before := map[int64]bool{}
+	for _, t := range p.SubtitleTracks() {
+		before[t.ID] = true
 	}
-	ov.wasPlaying = playing
-	if !ov.hasAnchor {
-		ov.hasAnchor = true
-		ov.enginePos = pos
-		ov.anchorPos = pos
-		ov.anchorAt = now
-		ov.layout.seek(pos)
-		resized = false
+	if err := p.AddSubtitleFile(name, mpv.SubtitleCached); err != nil {
+		_ = os.Remove(name)
+		return
 	}
-	if pos != ov.enginePos {
-		jump := false
-		if playing {
-			// Compare against where playback should be; a large gap is a seek.
-			predicted := ov.anchorPos + now.Sub(ov.anchorAt).Seconds()*rate
-			if pos < predicted-0.5 || pos > predicted+0.75 {
-				jump = true
+	// Never let the danmaku track become the primary subtitle.
+	if p.Snapshot().SubTrackID != beforeSnap.SubTrackID {
+		if beforeSnap.SubTrackID != 0 {
+			_ = p.SelectSubtitleTrack(beforeSnap.SubTrackID)
+		} else {
+			_ = p.DisableSubtitleTrack()
+		}
+	}
+	id := int64(0)
+	for _, t := range p.SubtitleTracks() {
+		if !before[t.ID] && danmakuIsSubtitleTrack(t) {
+			id = t.ID
+			break
+		}
+	}
+	if id == 0 {
+		for _, t := range p.SubtitleTracks() {
+			if !before[t.ID] && t.Type == mpv.TrackSub {
+				id = t.ID
+				break
 			}
-		} else if absFloat(pos-ov.enginePos) > 0.1 {
-			jump = true
-		}
-		ov.enginePos = pos
-		ov.anchorPos = pos
-		ov.anchorAt = now
-		if jump {
-			ov.layout.seek(pos)
-			resized = false
 		}
 	}
-	t := pos
-	if playing {
-		t = ov.anchorPos + now.Sub(ov.anchorAt).Seconds()*rate
-	} else if ov.layout.hasLast {
-		// Hold the frame still while paused or buffering.
-		t = ov.layout.lastTime
+	if id == 0 {
+		_ = os.Remove(name)
+		return
 	}
-	if t < 0 {
-		t = 0
+	if err := p.SelectSecondarySubtitleTrack(id); err != nil {
+		_ = os.Remove(name)
+		return
 	}
-	if resized {
-		ov.layout.rebuild(t)
-	} else {
-		ov.layout.advance(t)
+	for _, old := range a.danmakuSubFiles {
+		_ = os.Remove(old)
 	}
+	a.danmakuSubFiles = []string{name}
+	a.danmakuSubID = id
+	a.danmakuSubTrack = tr
+	a.danmakuSubSize = size
+	a.danmakuSubArea = area
+}
 
-	lineHeight := ov.layout.lineHeight
-	areaBottom := r.H * ov.layout.areaFrac
-	for _, placed := range ov.layout.active {
-		tl := placed.layout
-		if tl == nil || tl.Width <= 0 {
-			continue
-		}
-		var tx, top float32
-		switch placed.item.Mode {
-		case danmaku.Scroll:
-			tx = ov.layout.scrollX(placed, t)
-			if tx > r.W || tx+tl.Width < 0 {
-				continue
-			}
-			top = float32(placed.lane) * lineHeight
-		case danmaku.Top:
-			tx = (r.W - tl.Width) / 2
-			top = float32(placed.lane) * lineHeight
-		default:
-			tx = (r.W - tl.Width) / 2
-			top = areaBottom - float32(placed.lane+1)*lineHeight
-		}
-		x := r.X + tx
-		y := r.Y + top + (lineHeight-tl.Height)/2
-		pt.Text(tl, x+danmakuShadowOffset[0], y+danmakuShadowOffset[1], s.RGBA(0, 0, 0, 0.8))
-		c := placed.item.Color
-		pt.Text(tl, x, y, s.RGBA(uint8(c>>16), uint8(c>>8), uint8(c), 1))
+// scheduleDanmakuStyleApply regenerates the ASS track shortly after a size or
+// display-area slider stops moving.
+func (a *App) scheduleDanmakuStyleApply() {
+	if a.danmakuStyleCancel != nil {
+		a.danmakuStyleCancel()
+		a.danmakuStyleCancel = nil
 	}
-	if playing {
-		if ov.layout.hasScrollActive() {
-			pt.AnimationFrameRate(danmakuFPS)
-		} else if d, ok := ov.layout.nextEvent(t); ok {
-			if d < time.Second/danmakuFPS {
-				d = time.Second / danmakuFPS
-			}
-			if d > time.Second {
-				d = time.Second
-			}
-			pt.RepaintAfter(d)
-		}
+	if a.ctx == nil || a.danmakuTrack == nil || a.danmakuTrack.Peek() == nil {
+		return
 	}
+	a.danmakuStyleCancel = a.ctx.After(220*time.Millisecond, func() {
+		a.danmakuStyleCancel = nil
+		a.syncDanmakuSubtitle()
+	})
 }

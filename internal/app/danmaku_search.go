@@ -180,7 +180,7 @@ func (a *App) useDanmakuCandidate(c danmaku.Candidate) {
 	a.danmakuGen.Add(1)
 	a.danmakuLoading = false
 	a.danmakuTrack.Set(nil)
-	a.danmakuView.reset()
+	a.clearDanmakuSubtitle()
 	if a.danmakuKey != key {
 		a.danmakuKey = key
 	}

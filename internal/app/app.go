@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -236,7 +237,12 @@ type App struct {
 	danmakuKey             string
 	danmakuLoading         bool
 	danmakuGen             atomic.Int64
-	danmakuView            danmakuOverlay
+	danmakuSubID           int64
+	danmakuSubTrack        *danmaku.Track
+	danmakuSubSize         float64
+	danmakuSubArea         float64
+	danmakuSubFiles        []string
+	danmakuStyleCancel     func()
 	danmakuManualKey       string
 	danmakuManualCandidate danmaku.Candidate
 	danmakuOpen            *ui.Signal[bool]
@@ -596,6 +602,14 @@ func (a *App) restoreFromTray() {
 // Close releases the bridge service.
 func (a *App) Close() {
 	a.persistDanmakuStyle()
+	if a.danmakuStyleCancel != nil {
+		a.danmakuStyleCancel()
+		a.danmakuStyleCancel = nil
+	}
+	for _, f := range a.danmakuSubFiles {
+		_ = os.Remove(f)
+	}
+	a.danmakuSubFiles = nil
 	if a.tray != nil {
 		a.tray.Destroy()
 		a.tray = nil
@@ -2070,6 +2084,9 @@ func (a *App) syncPlayerTracks(snap mpv.Snapshot) {
 		case mpv.TrackAudio:
 			audio = append(audio, tr)
 		case mpv.TrackSub:
+			if danmakuIsSubtitleTrack(tr) {
+				continue
+			}
 			subs = append(subs, tr)
 		}
 	}
@@ -2314,6 +2331,7 @@ func (a *App) startPlayLoad(sess *playSession) {
 			applyPlayerAspect(p, a.aspect.Peek())
 			a.playerLoading.Set(false)
 			a.player.Set(p)
+			a.syncDanmakuSubtitle()
 			a.onPlayerNotify(gen)
 			a.startStartupWatchdog(gen, sess)
 			a.showPlayerChrome()
@@ -2544,6 +2562,10 @@ func (a *App) onPlayerNotify(gen int64) {
 			return
 		}
 		a.playerErr.Set(T("播放出错：") + st.ErrMsg)
+	}
+	if a.danmakuOn != nil && a.danmakuOn.Peek() && a.danmakuSubID == 0 &&
+		a.danmakuTrack != nil && a.danmakuTrack.Peek() != nil {
+		a.syncDanmakuSubtitle()
 	}
 	a.maybeSkipIntro(p, st)
 }

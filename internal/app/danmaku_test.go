@@ -67,123 +67,6 @@ func TestDanmakuQueryFor(t *testing.T) {
 	}
 }
 
-func TestDanmakuLayoutKeepsScrollItemsSeparated(t *testing.T) {
-	items := make([]danmaku.Item, 0, 24)
-	for i := 0; i < 24; i++ {
-		items = append(items, danmaku.Item{
-			Time:  float64(i) * 0.05,
-			Text:  "这是一条长度不同的弹幕",
-			Mode:  danmaku.Scroll,
-			Color: 0xFFFFFF,
-		})
-	}
-	l := danmakuLayout{}
-	l.setTrack(&danmaku.Track{Items: items})
-	l.configure(1000, 600, 20, 0.75)
-	l.seek(0)
-	for step := 0; step <= 60*8; step++ {
-		tm := float64(step) / 60
-		l.advance(tm)
-		byLane := map[int][]*danmakuPlaced{}
-		for _, p := range l.active {
-			byLane[p.lane] = append(byLane[p.lane], p)
-		}
-		for lane, list := range byLane {
-			for i := 0; i < len(list); i++ {
-				for j := i + 1; j < len(list); j++ {
-					a := list[i]
-					b := list[j]
-					aRight := l.scrollX(a, tm) + a.width
-					bLeft := l.scrollX(b, tm)
-					if a.item.Time > b.item.Time {
-						a, b = b, a
-						aRight = l.scrollX(a, tm) + a.width
-						bLeft = l.scrollX(b, tm)
-					}
-					if bLeft < aRight+1 {
-						t.Fatalf("t=%.2f lane=%d overlap: prev right=%.1f next left=%.1f", tm, lane, aRight, bLeft)
-					}
-				}
-			}
-		}
-	}
-}
-
-func TestDanmakuLayoutFixedItemsUseLanes(t *testing.T) {
-	l := danmakuLayout{}
-	l.setTrack(&danmaku.Track{Items: []danmaku.Item{
-		{Time: 1, Text: "顶部1", Mode: danmaku.Top},
-		{Time: 1, Text: "顶部2", Mode: danmaku.Top},
-		{Time: 2, Text: "底部1", Mode: danmaku.Bottom},
-	}})
-	l.configure(1000, 600, 20, 0.75)
-	l.seek(0)
-	l.advance(1)
-	topLanes := map[int]bool{}
-	bottomLanes := map[int]bool{}
-	for _, p := range l.active {
-		switch p.item.Mode {
-		case danmaku.Top:
-			topLanes[p.lane] = true
-		case danmaku.Bottom:
-			bottomLanes[p.lane] = true
-		}
-	}
-	if len(topLanes) != 2 {
-		t.Fatalf("top comments lanes = %v, want 2", topLanes)
-	}
-	l.advance(2)
-	// Top comments at t=1 last 4s; the bottom one at t=2 starts at lane 0.
-	foundBottomLane0 := false
-	for _, p := range l.active {
-		if p.item.Mode == danmaku.Bottom && p.lane == 0 {
-			foundBottomLane0 = true
-		}
-	}
-	if !foundBottomLane0 {
-		t.Fatal("bottom comment did not get lane 0")
-	}
-	l.advance(6)
-	if len(l.active) != 0 {
-		t.Fatalf("fixed comments still active after 4s: %+v", l.active)
-	}
-}
-
-func TestDanmakuLayerDrawsAndHidesWhenOff(t *testing.T) {
-	a := demoApp(t)
-	a.pStatus.Set(playerStatus{State: mpv.StatePlaying, Position: 5})
-	a.danmakuTrack.Set(&danmaku.Track{Items: []danmaku.Item{
-		{Time: 5, Text: "测试弹幕", Mode: danmaku.Top, Color: 0xFFFFFF},
-	}})
-	const bg = 0x80
-	brightPixels := func() int {
-		img := ui.Render(func() {
-			ui.Box().Style(s.Of(
-				s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGBA(bg, bg, bg, 1)),
-			)).Children(func() { a.danmakuLayer() })
-		}, 640, 240, 1)
-		n := 0
-		bounds := img.Bounds()
-		for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-			for x := bounds.Min.X; x < bounds.Max.X; x++ {
-				c := img.RGBAAt(x, y)
-				if c.R > bg+30 || c.G > bg+30 || c.B > bg+30 {
-					n++
-				}
-			}
-		}
-		return n
-	}
-	a.danmakuOn.Set(true)
-	if n := brightPixels(); n == 0 {
-		t.Fatal("danmaku layer drew nothing while enabled")
-	}
-	a.danmakuOn.Set(false)
-	if n := brightPixels(); n != 0 {
-		t.Fatalf("danmaku layer drew %d bright pixels while disabled", n)
-	}
-}
-
 func TestToggleDanmakuPersists(t *testing.T) {
 	a := demoApp(t)
 	if !a.danmakuOn.Peek() {
@@ -204,27 +87,6 @@ func TestDanmakuStyleSettings(t *testing.T) {
 	if a.danmakuSize.Peek() != store.DefaultDanmakuSize || a.danmakuArea.Peek() != store.DefaultDanmakuArea {
 		t.Fatalf("danmaku defaults = %v/%v", a.danmakuSize.Peek(), a.danmakuArea.Peek())
 	}
-	l := danmakuLayout{}
-	l.setTrack(&danmaku.Track{Items: []danmaku.Item{{Time: 1, Text: "测试弹幕", Mode: danmaku.Scroll, Color: 0xFFFFFF}}})
-	l.configure(1000, 600, 20, 0.75)
-	l.seek(0)
-	for tm := 0.05; tm <= 2.0001; tm += 0.05 {
-		l.advance(tm)
-	}
-	if len(l.active) != 1 {
-		t.Fatalf("initial active = %d", len(l.active))
-	}
-	if !l.configure(1000, 600, 30, 0.5) {
-		t.Fatal("style change should reconfigure the layout")
-	}
-	if l.lineHeight != 45 || l.lanes != 6 {
-		t.Fatalf("layout = lineHeight %v lanes %d, want 45/6", l.lineHeight, l.lanes)
-	}
-	l.rebuild(2)
-	if len(l.active) != 1 {
-		t.Fatalf("active after style rebuild = %d", len(l.active))
-	}
-
 	a.danmakuOpen.Set(true)
 	a.danmakuSize.Set(28)
 	a.danmakuArea.Set(0.5)
@@ -239,6 +101,23 @@ func TestDanmakuStyleSettings(t *testing.T) {
 	}
 	if b.danmakuSize.Peek() != 28 || b.danmakuArea.Peek() != 0.5 {
 		t.Fatalf("loaded danmaku style = %v/%v", b.danmakuSize.Peek(), b.danmakuArea.Peek())
+	}
+}
+
+func TestSyncPlayerTracksSkipsDanmakuSubtitle(t *testing.T) {
+	a := demoApp(t)
+	a.syncPlayerTracks(mpv.Snapshot{Tracks: []mpv.Track{
+		{ID: 1, Type: mpv.TrackAudio, Selected: true},
+		{ID: 2, Type: mpv.TrackSub, Title: "中文", Selected: true},
+		{ID: 3, Type: mpv.TrackSub, ExternalFilename: "/tmp/moviego-danmaku-1.ass"},
+		{ID: 4, Type: mpv.TrackSub, ExternalFilename: "/tmp/moviego-danmaku-2.ass", Selected: true},
+	}, AudioTrackID: 1, SubTrackID: 2})
+	subs := a.subTracks.Peek()
+	if len(subs) != 1 || subs[0].ID != 2 {
+		t.Fatalf("subtitle list = %+v, want only the real subtitle", subs)
+	}
+	if a.subTrackID.Peek() != 2 {
+		t.Fatalf("selected subtitle = %d, want 2", a.subTrackID.Peek())
 	}
 }
 

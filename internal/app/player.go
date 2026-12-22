@@ -107,13 +107,6 @@ func (a *App) playerView() {
 		ui.Box().Style(s.Of(
 			fillBoth, s.Position(s.Absolute), s.Top(0), s.Left(0), s.Cursor(s.CursorPointer),
 		)).OnClick(a.togglePlay)
-		ui.Show(func() bool {
-			if a.pipMode.Get() || !a.danmakuOn.Get() || a.player.Get() == nil || a.playerErr.Get() != "" || a.playerLoading.Get() {
-				return false
-			}
-			tr := a.danmakuTrack.Get()
-			return tr != nil && len(tr.Items) > 0
-		}, a.danmakuLayer)
 		ui.Show(func() bool { return a.pipMode.Get() }, a.pipChrome, a.playerChrome)
 	})
 }

@@ -100,6 +100,16 @@ func (a *App) View() {
 		}
 		_ = a.store.UpdateSettings(func(st *store.Settings) { st.VolumeNormalize = v })
 	})
+	ui.Watch(a.danmakuSize.Get, func(v, prev float64) {
+		if v != prev {
+			a.scheduleDanmakuStyleApply()
+		}
+	})
+	ui.Watch(a.danmakuArea.Get, func(v, prev float64) {
+		if v != prev {
+			a.scheduleDanmakuStyleApply()
+		}
+	})
 	ui.Watch(a.cacheLimit.Get, func(v, prev string) {
 		if v == prev {
 			return
