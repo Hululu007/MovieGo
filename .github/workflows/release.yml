@@ -53,6 +53,7 @@ jobs:
             out="build/linux-amd64"
             assets=(
               "$out/moviego_${version}_amd64.deb"
+              "$out/moviego-${version}-1.x86_64.rpm"
               "$out/moviego-${version}-linux-amd64.tar.gz"
               "$out/update-linux-amd64.json"
             )

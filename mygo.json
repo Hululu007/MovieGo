@@ -14,6 +14,6 @@
     "webview": false,
     "comment": "TVBox-compatible desktop video client",
     "categories": ["AudioVideo", "Player"],
-    "formats": ["deb"]
+    "formats": ["deb", "rpm"]
   }
 }
