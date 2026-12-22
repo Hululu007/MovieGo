@@ -11,11 +11,21 @@ import (
 )
 
 func main() {
+	if !mygo.App.RequestSingleInstanceLock() {
+		return
+	}
+
 	st, err := store.New(store.DefaultDir())
 	if err != nil {
 		log.Fatal(err)
 	}
 	var instance *app.App
+
+	mygo.App.OnSecondInstance(func(args []string, workingDir string) {
+		if instance != nil {
+			instance.BringToFront()
+		}
+	})
 
 	mygo.App.WhenReady(func() {
 		resDir, _ := mygo.App.Path(mygo.PathResources)

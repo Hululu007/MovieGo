@@ -119,6 +119,12 @@ func (a *App) installUpdate(up *mygo.Update) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
+		// The bridge service runs from the install directory (its jar, the
+		// bundled runtime, and its working directory is the bridge folder).
+		// Windows refuses to replace those files while it runs, so stop it
+		// before installing; resume it if the install fails.
+		wasRunning := a.bridge != nil && a.bridge.IsRunning()
+		a.pauseBridgeForUpdate()
 		err := up.Install(ctx, func(downloaded, total int64) {
 			if c == nil {
 				return
@@ -143,13 +149,42 @@ func (a *App) installUpdate(up *mygo.Update) {
 			if err != nil {
 				a.updateState.Set("installError")
 				a.updateDetail.Set(friendlyError(err))
+				a.resumeBridgeAfterUpdate(wasRunning)
 				return
 			}
 			a.pendingUpdate = nil
 			a.updateState.Set("done")
 			a.toast(T("新版本已安装，即将重启应用"))
 			mygo.App.Relaunch()
+			// If quitting is cancelled and the app keeps running, let the
+			// bridge start again.
+			c.After(3*time.Second, func() { a.resumeBridgeAfterUpdate(wasRunning) })
 		})
+	}()
+}
+
+// pauseBridgeForUpdate stops the bridge so its files can be replaced.
+func (a *App) pauseBridgeForUpdate() {
+	if a.bridge != nil {
+		a.bridge.PauseForUpdate()
+	}
+}
+
+// resumeBridgeAfterUpdate undoes pauseBridgeForUpdate when the app keeps
+// running after an update attempt.
+func (a *App) resumeBridgeAfterUpdate(wasRunning bool) {
+	if a.bridge == nil {
+		return
+	}
+	a.bridge.Resume()
+	if !wasRunning {
+		return
+	}
+	go func() {
+		_ = a.bridge.Start()
+		if c := a.ctx; c != nil {
+			c.Post(a.refreshBridgeStatus)
+		}
 	}()
 }
 

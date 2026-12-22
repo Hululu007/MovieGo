@@ -78,6 +78,7 @@ type Bridge struct {
 	client   *http.Client
 	seq      atomic.Int64
 	closed   bool
+	paused   bool
 }
 
 var javaVersionRe = regexp.MustCompile(`version "([^"]+)"`)
@@ -209,6 +210,8 @@ func javaMajor(path string) (int, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "-version")
+	// Probing candidates must not flash a console window on Windows.
+	cmd.SysProcAttr = bridgeSysProcAttr()
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -220,18 +223,23 @@ func javaMajor(path string) (int, string) {
 		return 0, ""
 	}
 	ver := m[1]
-	major := 0
+	return javaMajorFromVersion(ver), ver
+}
+
+// javaMajorFromVersion parses the major version from a java -version string.
+func javaMajorFromVersion(ver string) int {
 	if strings.HasPrefix(ver, "1.") {
 		parts := strings.Split(ver[2:], ".")
 		if len(parts) > 0 {
-			major, _ = strconv.Atoi(parts[0])
+			n, _ := strconv.Atoi(parts[0])
+			return n
 		}
-	} else {
-		parts := strings.SplitN(ver, ".", 2)
-		parts2 := strings.SplitN(parts[0], "-", 2)
-		major, _ = strconv.Atoi(parts2[0])
+		return 0
 	}
-	return major, ver
+	parts := strings.SplitN(ver, ".", 2)
+	parts2 := strings.SplitN(parts[0], "-", 2)
+	n, _ := strconv.Atoi(parts2[0])
+	return n
 }
 
 // Status returns a snapshot of the bridge state.
@@ -272,6 +280,10 @@ func (b *Bridge) Start() error {
 	if b.closed {
 		b.mu.Unlock()
 		return errors.New("应用正在退出")
+	}
+	if b.paused {
+		b.mu.Unlock()
+		return errors.New("应用正在更新，桥接服务暂时不可用")
 	}
 	if b.state == BridgeRunning && b.port != 0 {
 		b.mu.Unlock()
@@ -352,7 +364,7 @@ func (b *Bridge) launchLocked() (*bridgeProc, error) {
 	if err != nil {
 		logFile = nil
 	}
-	major, _ := javaMajor(javaPath)
+	major := javaMajorFromVersion(javaVer)
 	args := []string{
 		"-Xms16m", "-Xmx768m", "-XX:MaxMetaspaceSize=128m", "-XX:+UseSerialGC",
 		"-Dfile.encoding=UTF-8",
@@ -543,6 +555,25 @@ func (b *Bridge) Close() {
 	b.closed = true
 	b.mu.Unlock()
 	b.Stop()
+}
+
+// PauseForUpdate stops the bridge and keeps it from starting again until
+// Resume. The service runs from files in the install directory (its jar,
+// the bundled runtime, and its working directory is the bridge folder),
+// which Windows cannot replace while the service runs, so an in-place
+// update needs it stopped first.
+func (b *Bridge) PauseForUpdate() {
+	b.mu.Lock()
+	b.paused = true
+	b.mu.Unlock()
+	b.Stop()
+}
+
+// Resume lets Start launch the bridge again after PauseForUpdate.
+func (b *Bridge) Resume() {
+	b.mu.Lock()
+	b.paused = false
+	b.mu.Unlock()
 }
 
 // Health checks the bridge's /health endpoint.

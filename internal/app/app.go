@@ -596,6 +596,12 @@ func (a *App) restoreFromTray() {
 	mygo.App.Focus()
 }
 
+// BringToFront restores and focuses the main window, as when the user
+// launches the app again while it is already running.
+func (a *App) BringToFront() {
+	a.restoreFromTray()
+}
+
 // Close releases the bridge service.
 func (a *App) Close() {
 	a.persistDanmakuStyle()
