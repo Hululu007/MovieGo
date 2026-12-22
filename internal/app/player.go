@@ -792,20 +792,23 @@ func trackPanelStyle() s.Attr {
 func (a *App) audioPanel(p *mpv.Player) {
 	ui.Column().Style(trackPanelStyle()).Children(func() {
 		ui.Text(T("音轨")).Style(s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.RGBA(255, 255, 255, 0.6))))
-		ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+		// The buttons follow the track list and the current selection.
+		ui.Dynamic(func() {
 			cur := a.audioTrackID.Get()
 			tracks := a.audioTracks.Get()
 			labels := audioTrackLabels(tracks)
-			for i, tr := range tracks {
-				track := tr
-				playerTrackButton(labels[i], cur == track.ID, func() {
-					if p != nil {
-						_ = p.SelectAudioTrack(track.ID)
-					}
-					a.audioOpen.Set(false)
-					a.showPlayerChrome()
-				})
-			}
+			ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+				for i, tr := range tracks {
+					track := tr
+					playerTrackButton(labels[i], cur == track.ID, func() {
+						if p != nil {
+							_ = p.SelectAudioTrack(track.ID)
+						}
+						a.audioOpen.Set(false)
+						a.showPlayerChrome()
+					})
+				}
+			})
 		})
 	})
 }
@@ -813,27 +816,30 @@ func (a *App) audioPanel(p *mpv.Player) {
 func (a *App) subPanel(p *mpv.Player) {
 	ui.Column().Style(trackPanelStyle()).Children(func() {
 		ui.Text(T("字幕")).Style(s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.RGBA(255, 255, 255, 0.6))))
-		ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+		// The buttons follow the subtitle list and the current selection.
+		ui.Dynamic(func() {
 			cur := a.subTrackID.Get()
-			playerTrackButton(T("关闭字幕"), cur == 0, func() {
-				if p != nil {
-					_ = p.DisableSubtitleTrack()
-				}
-				a.subOpen.Set(false)
-				a.showPlayerChrome()
-			})
 			subs := a.subTracks.Get()
 			labels := subTrackLabels(subs)
-			for i, tr := range subs {
-				track := tr
-				playerTrackButton(labels[i], cur == track.ID, func() {
+			ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+				playerTrackButton(T("关闭字幕"), cur == 0, func() {
 					if p != nil {
-						_ = p.SelectSubtitleTrack(track.ID)
+						_ = p.DisableSubtitleTrack()
 					}
 					a.subOpen.Set(false)
 					a.showPlayerChrome()
 				})
-			}
+				for i, tr := range subs {
+					track := tr
+					playerTrackButton(labels[i], cur == track.ID, func() {
+						if p != nil {
+							_ = p.SelectSubtitleTrack(track.ID)
+						}
+						a.subOpen.Set(false)
+						a.showPlayerChrome()
+					})
+				}
+			})
 		})
 	})
 }
@@ -883,17 +889,20 @@ func applyPlayerAspect(p *mpv.Player, key string) {
 func (a *App) aspectPanel(p *mpv.Player) {
 	ui.Column().Style(trackPanelStyle()).Children(func() {
 		ui.Text(T("画面比例")).Style(s.Of(s.FontSize(12), s.FontWeight(s.Semibold), s.TextColor(s.RGBA(255, 255, 255, 0.6))))
-		ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+		// The highlight follows the current aspect while the panel is open.
+		ui.Dynamic(func() {
 			cur := a.aspect.Get()
-			for _, opt := range playerAspects {
-				o := opt
-				playerTrackButton(T(o.label), cur == o.key, func() {
-					a.aspect.Set(o.key)
-					applyPlayerAspect(p, o.key)
-					a.aspectOpen.Set(false)
-					a.showPlayerChrome()
-				})
-			}
+			ui.Row().Style(s.Of(s.Gap(6), s.Wrap(true), s.Align(s.Center))).Children(func() {
+				for _, opt := range playerAspects {
+					o := opt
+					playerTrackButton(T(o.label), cur == o.key, func() {
+						a.aspect.Set(o.key)
+						applyPlayerAspect(p, o.key)
+						a.aspectOpen.Set(false)
+						a.showPlayerChrome()
+					})
+				}
+			})
 		})
 	})
 }

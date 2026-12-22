@@ -56,7 +56,7 @@ func (a *App) hero() {
 		s.Position(s.Relative), s.Background(ovInk),
 	)).Children(func() {
 		ui.Show(func() bool { return len(a.heroItems.Get()) > 0 }, func() {
-			ui.DynamicOn(a.heroIndex.Get, func(int) { a.heroSlide() })
+			ui.DynamicOn(a.heroIndex.Get, func(i int) { a.heroSlide(i) })
 		})
 		ui.Show(func() bool { return len(a.heroItems.Get()) == 0 }, func() {
 			a.heroPlaceholder()
@@ -64,12 +64,14 @@ func (a *App) hero() {
 	})
 }
 
-func (a *App) heroSlide() {
-	items := a.heroItems.Get()
+func (a *App) heroSlide(i int) {
+	// The DynamicOn callback is untracked by design: the items were already
+	// on screen when the index changed, and the Show binding handles the
+	// empty-to-filled transition.
+	items := a.heroItems.Peek()
 	if len(items) == 0 {
 		return
 	}
-	i := a.heroIndex.Get()
 	if i < 0 || i >= len(items) {
 		i = 0
 	}
@@ -85,22 +87,25 @@ func (a *App) heroSlide() {
 }
 
 func (a *App) heroSlideBody(items []doubanmeta.Subject, i int, item doubanmeta.Subject) {
-	art := a.heroTMDB.Get()[item.ID]
-	if art == "" {
-		art = a.heroStills.Get()[item.ID]
-	}
-	if art == "" {
-		art = doubanmeta.HighResPoster(item.Cover)
-	}
-	if art != "" {
-		posterImage(art, netimage.Options{MaxSide: 2400, Placeholder: ovInk, Fit: ui.Cover}).Style(s.Of(
-			absFill, ui.Animate(cardMotion), s.Enter(s.Scale(1.04)),
-		))
-	} else {
-		heroScrims()
-	}
+	// The artwork follows the TMDB backdrop and the Douban still as they
+	// stream in for this slide.
+	ui.Dynamic(func() {
+		art := a.heroTMDB.Get()[item.ID]
+		if art == "" {
+			art = a.heroStills.Get()[item.ID]
+		}
+		if art == "" {
+			art = doubanmeta.HighResPoster(item.Cover)
+		}
+		if art != "" {
+			posterImage(art, netimage.Options{MaxSide: 2400, Placeholder: ovInk, Fit: ui.Cover}).Style(s.Of(
+				absFill, ui.Animate(cardMotion), s.Enter(s.Scale(1.04)),
+			))
+		} else {
+			heroScrims()
+		}
+	})
 
-	detail := a.heroDetails.Get()[item.ID]
 	ui.Column().Style(s.Of(
 		s.Position(s.Absolute), s.Left(railGutter), s.Bottom(52), s.Width(600), s.MaxWidth(600), s.Gap(10),
 		ui.Animate(cardMotion),
@@ -122,47 +127,52 @@ func (a *App) heroSlideBody(items []doubanmeta.Subject, i int, item doubanmeta.S
 			s.MaxLines(1), s.LineHeight(1.15),
 			ui.TextShadow(0, 2, 10, s.RGBA(11, 12, 15, 0.72)),
 		))
-		if facts := heroFacts(item, detail); len(facts) > 0 {
-			ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center), s.Wrap(true))).Children(func() {
-				for fi, fact := range facts {
-					if fi > 0 {
-						ui.Box().Style(s.Of(
-							s.Width(3), s.Height(3), s.Radius(2), s.Background(s.RGBA(255, 255, 255, 0.55)),
+		// The facts, rating and synopsis follow the Douban detail and the
+		// intro as they stream in for this slide.
+		ui.Dynamic(func() {
+			detail := a.heroDetails.Get()[item.ID]
+			if facts := heroFacts(item, detail); len(facts) > 0 {
+				ui.Row().Style(s.Of(s.Gap(8), s.Align(s.Center), s.Wrap(true))).Children(func() {
+					for fi, fact := range facts {
+						if fi > 0 {
+							ui.Box().Style(s.Of(
+								s.Width(3), s.Height(3), s.Radius(2), s.Background(s.RGBA(255, 255, 255, 0.55)),
+							))
+						}
+						ui.Text(fact).Style(s.Of(
+							s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(style.Hex("#E6EBF2")), s.NoWrap(true),
+							ui.TextShadow(0, 2, 8, s.RGBA(11, 12, 15, 0.72)),
 						))
 					}
-					ui.Text(fact).Style(s.Of(
-						s.FontSize(13), s.FontWeight(s.Medium), s.TextColor(style.Hex("#E6EBF2")), s.NoWrap(true),
-						ui.TextShadow(0, 2, 8, s.RGBA(11, 12, 15, 0.72)),
+				})
+			}
+			if score, ok := heroRating(item, detail); ok {
+				ui.Row().Style(s.Of(
+					s.Padding(4, 9), s.Radius(999), s.Background(ovStar), s.Gap(4),
+					s.Align(s.Center), s.NoShrink(true), s.AlignSelf(s.Start),
+				)).Children(func() {
+					ui.Icon(icStar).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(ovInk)))
+					ui.Text(T("评分")).Style(s.Of(s.FontSize(12), s.TextColor(ovInk)))
+					ui.Text(fmt.Sprintf("%.1f", score)).Style(s.Of(
+						s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(ovInk),
 					))
-				}
-			})
-		}
-		if score, ok := heroRating(item, detail); ok {
-			ui.Row().Style(s.Of(
-				s.Padding(4, 9), s.Radius(999), s.Background(ovStar), s.Gap(4),
-				s.Align(s.Center), s.NoShrink(true), s.AlignSelf(s.Start),
-			)).Children(func() {
-				ui.Icon(icStar).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(ovInk)))
-				ui.Text(T("评分")).Style(s.Of(s.FontSize(12), s.TextColor(ovInk)))
-				ui.Text(fmt.Sprintf("%.1f", score)).Style(s.Of(
-					s.FontSize(12), s.FontWeight(s.Bold), s.TextColor(ovInk),
+				})
+			}
+			intro := ""
+			if detail != nil {
+				intro = detail.Overview
+			}
+			if intro == "" {
+				intro = a.heroIntros.Get()[item.ID]
+			}
+			if intro != "" {
+				ui.Text(intro).Style(s.Of(
+					s.FontSize(14), s.TextColor(style.Hex("#DDE3EC")),
+					s.MaxLines(2), s.LineHeight(1.6), s.MaxWidth(580),
+					ui.TextShadow(0, 2, 8, s.RGBA(11, 12, 15, 0.72)),
 				))
-			})
-		}
-		intro := ""
-		if detail != nil {
-			intro = detail.Overview
-		}
-		if intro == "" {
-			intro = a.heroIntros.Get()[item.ID]
-		}
-		if intro != "" {
-			ui.Text(intro).Style(s.Of(
-				s.FontSize(14), s.TextColor(style.Hex("#DDE3EC")),
-				s.MaxLines(2), s.LineHeight(1.6), s.MaxWidth(580),
-				ui.TextShadow(0, 2, 8, s.RGBA(11, 12, 15, 0.72)),
-			))
-		}
+			}
+		})
 		ui.Row().Style(s.Of(s.MarginTop(4))).Children(func() {
 			a.heroSearchButton(item.Title)
 		})

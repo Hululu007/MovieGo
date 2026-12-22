@@ -70,11 +70,14 @@ func (a *App) liveBody() {
 			st := a.liveState.Get()
 			return st != nil && !st.Loading && len(st.Channels) == 0 && st.Error != ""
 		}, func() {
-			msg := ""
-			if st := a.liveState.Get(); st != nil {
-				msg = st.Error
-			}
-			errorBlock(msg, T("重试"), a.loadLive)
+			// The message follows the error as it changes between retries.
+			ui.Dynamic(func() {
+				msg := ""
+				if st := a.liveState.Get(); st != nil {
+					msg = st.Error
+				}
+				errorBlock(msg, T("重试"), a.loadLive)
+			})
 		})
 		ui.Show(func() bool {
 			st := a.liveState.Get()
@@ -139,32 +142,35 @@ func (a *App) liveContent() {
 					})
 				} else {
 					total := len(filtered)
-					limit := a.liveLimit.Get()
-					if limit <= 0 || limit > total {
-						limit = total
-					}
-					shown := filtered[:limit]
-					ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(0, 4, 24, 0), s.MinWidth(0))).Scrollbars(false).Children(func() {
-						ui.Column().Style(s.Of(s.Gap(14), s.MinWidth(0))).Children(func() {
-							ui.Box().Style(s.Of(
-								s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(300))), s.Gap(12),
-							)).Children(func() {
-								for _, ch := range shown {
-									c := ch
-									n := lines[c.Group+"\x00"+c.Name]
-									if n < 1 {
-										n = 1
+					// The shown window follows the limit as the viewer loads more pages.
+					ui.Dynamic(func() {
+						limit := a.liveLimit.Get()
+						if limit <= 0 || limit > total {
+							limit = total
+						}
+						shown := filtered[:limit]
+						ui.ScrollView().Style(s.Of(s.Grow(1), s.Padding(0, 4, 24, 0), s.MinWidth(0))).Scrollbars(false).Children(func() {
+							ui.Column().Style(s.Of(s.Gap(14), s.MinWidth(0))).Children(func() {
+								ui.Box().Style(s.Of(
+									s.Width(s.Fill), s.Columns(s.RepeatAutoFill(s.Fr(1).Min(300))), s.Gap(12),
+								)).Children(func() {
+									for _, ch := range shown {
+										c := ch
+										n := lines[c.Group+"\x00"+c.Name]
+										if n < 1 {
+											n = 1
+										}
+										a.liveChannelCard(c, n)
 									}
-									a.liveChannelCard(c, n)
+								})
+								if len(shown) < total {
+									ui.Row().Style(s.Of(s.Justify(s.Center), s.PaddingY(6))).Children(func() {
+										ghostAction(nil, fmt.Sprintf(T("加载更多频道（已显示 %d / %d）"), len(shown), total)).OnClick(func() {
+											a.liveLimit.Set(limit + livePageSize)
+										})
+									})
 								}
 							})
-							if len(shown) < total {
-								ui.Row().Style(s.Of(s.Justify(s.Center), s.PaddingY(6))).Children(func() {
-									ghostAction(nil, fmt.Sprintf(T("加载更多频道（已显示 %d / %d）"), len(shown), total)).OnClick(func() {
-										a.liveLimit.Set(limit + livePageSize)
-									})
-								})
-							}
 						})
 					})
 				}
