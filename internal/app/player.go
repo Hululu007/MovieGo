@@ -107,6 +107,13 @@ func (a *App) playerView() {
 		ui.Box().Style(s.Of(
 			fillBoth, s.Position(s.Absolute), s.Top(0), s.Left(0), s.Cursor(s.CursorPointer),
 		)).OnClick(a.togglePlay)
+		ui.Show(func() bool {
+			if a.pipMode.Get() || !a.danmakuOn.Get() || a.player.Get() == nil || a.playerErr.Get() != "" || a.playerLoading.Get() {
+				return false
+			}
+			tr := a.danmakuTrack.Get()
+			return tr != nil && len(tr.Items) > 0
+		}, a.danmakuLayer)
 		ui.Show(func() bool { return a.pipMode.Get() }, a.pipChrome, a.playerChrome)
 	})
 }
@@ -458,6 +465,17 @@ func playerPanelButton(label string, onClick func()) {
 		s.BorderWidth(0), ui.Animate(softMotion),
 		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22)), s.Scale(1.03)),
 	)).OnClick(onClick)
+}
+
+func playerPanelCloseButton(onClick func()) ui.Element {
+	return ui.Button("").Label(T("关闭")).Style(s.Of(
+		s.Width(28), s.Height(28), s.Padding(0), s.Radius(999), s.Align(s.Center), s.Justify(s.Center),
+		s.Background(s.RGBA(255, 255, 255, 0.12)), s.Cursor(s.CursorPointer), s.BorderWidth(0),
+		ui.Animate(softMotion),
+		s.Hover(s.Background(s.RGBA(255, 255, 255, 0.22)), s.Scale(1.06)),
+	)).OnClick(onClick).Children(func() {
+		ui.Icon(icClose).Style(s.Of(s.Width(14), s.Height(14), s.TextColor(inkWhite)))
+	})
 }
 
 // volumeSlider paints the volume level in overlay colors so the filled part
@@ -905,7 +923,7 @@ func (a *App) playerControls(p *mpv.Player) {
 				ui.Show(func() bool { return a.introEnd.Get() > 0 }, func() {
 					playerPanelButton(T("清除片头"), a.clearIntro)
 				})
-				playerPanelButton(T("关闭"), func() {
+				playerPanelCloseButton(func() {
 					a.introOpen.Set(false)
 					a.showPlayerChrome()
 				})

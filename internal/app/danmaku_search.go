@@ -180,7 +180,7 @@ func (a *App) useDanmakuCandidate(c danmaku.Candidate) {
 	a.danmakuGen.Add(1)
 	a.danmakuLoading = false
 	a.danmakuTrack.Set(nil)
-	a.clearDanmakuSubtitle()
+	a.danmakuView.reset()
 	if a.danmakuKey != key {
 		a.danmakuKey = key
 	}
@@ -237,7 +237,7 @@ func (a *App) danmakuPanel() {
 				return T("弹幕已关闭")
 			}).Label(T("开关弹幕")).Style(danmakuPillStyle(func() bool { return a.danmakuOn.Get() })).
 				OnClick(a.toggleDanmaku)
-			playerPanelButton(T("关闭"), func() {
+			playerPanelCloseButton(func() {
 				a.hideDanmakuPanel()
 				a.showPlayerChrome()
 			})
