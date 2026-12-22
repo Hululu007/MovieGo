@@ -8,7 +8,8 @@
   "out": "build",
   "updates": {
     "publicKey": "dPnqwV/wq7dCq3dc0oRLMJQ/01vk65MpKevfB6/McoA=",
-    "github": "Starry123229/MovieGo"
+    "github": "Starry123229/MovieGo",
+    "deltas": 0
   },
   "linux": {
     "webview": false,
