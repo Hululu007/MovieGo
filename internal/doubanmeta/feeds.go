@@ -2,6 +2,7 @@ package doubanmeta
 
 import (
 	"context"
+	"fmt"
 	"html"
 	"io"
 	"net/http"
@@ -367,6 +368,25 @@ func (c *Client) Still(ctx context.Context, id string) string {
 	return best
 }
 
+// fetchDetail reads a subject's detail payload trying each kind path in
+// turn. Douban's IP rate limit (subject_ip_rate_limit 1309) hits these
+// endpoints intermittently, and the shared subject/{id} path — which
+// answers for both kinds — often stays reachable when movie/{id} and
+// tv/{id} do not, so it backs the kind-specific paths up.
+func (c *Client) fetchDetail(ctx context.Context, kinds []string, id string) (*detailResponse, error) {
+	for _, kind := range kinds {
+		var d detailResponse
+		if err := c.getJSON(ctx, kind+"/"+id, nil, &d); err != nil {
+			continue
+		}
+		if d.ID == "" {
+			continue
+		}
+		return &d, nil
+	}
+	return nil, fmt.Errorf("douban api: subject %s unreachable", id)
+}
+
 // Intro returns the overview of a subject by its Douban id.
 func (c *Client) Intro(ctx context.Context, id string) string {
 	id = strings.TrimSpace(id)
@@ -378,18 +398,8 @@ func (c *Client) Intro(ctx context.Context, id string) string {
 		return v
 	}
 	intro := ""
-	for _, kind := range []string{"movie", "tv"} {
-		var d detailResponse
-		if err := c.getJSON(ctx, kind+"/"+id, nil, &d); err != nil {
-			continue
-		}
-		if d.Type != "" && d.Type != kind {
-			continue
-		}
+	if d, err := c.fetchDetail(ctx, []string{"subject", "movie", "tv"}, id); err == nil {
 		intro = strings.Join(strings.Fields(d.Intro), " ")
-		if intro != "" {
-			break
-		}
 	}
 	if intro == "" {
 		intro = c.introFromWeb(ctx, id)

@@ -11,7 +11,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/netimage"
 
+	"moviego/internal/doubanmeta"
 	"moviego/internal/moviego"
+	"moviego/internal/tmdb"
 )
 
 // Shared motion: cards lift and ease their shadows under the pointer, pills
@@ -186,7 +188,13 @@ func (a *App) loadCardIntro(key string, load func(ctx context.Context) string) {
 	if key == "" || a.ctx == nil {
 		return
 	}
-	if _, ok := a.cardIntros.Peek()[key]; ok || a.cardIntroPending[key] {
+	// An empty cached value is a failed load, not a confirmed absence:
+	// the source may have been slow or down on the last hover. Retry on
+	// the next hover instead of showing 暂无简介 for the whole session.
+	if v, ok := a.cardIntros.Peek()[key]; ok && v != "" {
+		return
+	}
+	if a.cardIntroPending[key] {
 		return
 	}
 	a.cardIntroPending[key] = true
@@ -212,13 +220,21 @@ func (a *App) loadCardIntro(key string, load func(ctx context.Context) string) {
 	}()
 }
 
-// vodIntroKey identifies a site item's cached synopsis.
+// vodIntroKey identifies a site item's cached synopsis. Some aggregator
+// home lists ship no vod_id at all; those fall back to the title — unique
+// within a page — so the cards do not end up sharing one synopsis.
 func vodIntroKey(v moviego.VodItem) string {
-	return strings.TrimSpace(v.SiteKey) + "\x00" + strings.TrimSpace(v.ID)
+	id := strings.TrimSpace(v.ID)
+	if id == "" {
+		id = "#" + strings.TrimSpace(v.Name)
+	}
+	return strings.TrimSpace(v.SiteKey) + "\x00" + id
 }
 
 // ensureVodIntro loads a site item's synopsis from its own detail API when
-// the list response carried none.
+// the list response carried none. Sources that cannot describe their items
+// (aggregator placeholder cards, sources without synopsis data) fall back
+// to TMDB, then to Douban, both looked up by title.
 func (a *App) ensureVodIntro(v moviego.VodItem) {
 	if strings.Join(strings.Fields(v.Content), " ") != "" {
 		return
@@ -228,16 +244,44 @@ func (a *App) ensureVodIntro(v moviego.VodItem) {
 		return
 	}
 	a.loadCardIntro(key, func(ctx context.Context) string {
-		site, ok := a.svc.SiteByKey(siteKey)
-		if !ok {
-			return ""
+		// Placeholder cards and id-less home items have no site detail to
+		// query; go straight to the title-based metadata lookup.
+		_, isPlaceholder := searchPlaceholderTitle(v.ID)
+		if !isPlaceholder && vodID != "" {
+			site, ok := a.svc.SiteByKey(siteKey)
+			if ok {
+				d, err := a.svc.Detail(ctx, site, vodID)
+				if err == nil && d != nil {
+					if content := strings.Join(strings.Fields(d.Item.Content), " "); content != "" {
+						return content
+					}
+				}
+			}
 		}
-		d, err := a.svc.Detail(ctx, site, vodID)
-		if err != nil || d == nil {
-			return ""
-		}
-		return strings.Join(strings.Fields(d.Item.Content), " ")
+		return a.metaIntroByTitle(ctx, v.Name, v.Year, v.TypeName)
 	})
+}
+
+// metaIntroByTitle looks a synopsis up by title on TMDB, whose API stays
+// dependable where Douban rate limits the network's IP, and falls back to
+// Douban for titles TMDB does not carry.
+func (a *App) metaIntroByTitle(ctx context.Context, title, year, typeName string) string {
+	if a.tmdb != nil && a.tmdb.Enabled() {
+		td, err := a.tmdb.Lookup(ctx, tmdb.Query{Title: title, Year: year, TypeName: typeName})
+		if err == nil && td != nil {
+			if o := strings.Join(strings.Fields(td.Overview), " "); o != "" {
+				return o
+			}
+		}
+	}
+	if a.meta == nil {
+		return ""
+	}
+	det, err := a.meta.Lookup(ctx, doubanmeta.Query{Title: title, Year: year, TypeName: typeName})
+	if err != nil || det == nil {
+		return ""
+	}
+	return strings.Join(strings.Fields(det.Overview), " ")
 }
 
 func (a *App) posterCardWithBadge(v moviego.VodItem, showSite bool, badgeText string, onOpen func()) {

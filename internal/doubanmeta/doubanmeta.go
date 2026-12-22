@@ -252,31 +252,29 @@ func (c *Client) DetailByID(ctx context.Context, id string) *Detail {
 	if id == "" {
 		return nil
 	}
-	for _, kind := range []string{"movie", "tv"} {
-		var d detailResponse
-		if err := c.getJSON(ctx, kind+"/"+id, nil, &d); err != nil {
-			continue
-		}
-		if d.Type != "" && d.Type != kind {
-			continue
-		}
-		detail := &Detail{
-			ID:        id,
-			Kind:      kind,
-			Title:     strings.TrimSpace(d.Title),
-			Year:      yearOf(string(d.Year)),
-			Overview:  strings.Join(strings.Fields(d.Intro), " "),
-			Cover:     strings.TrimSpace(d.CoverURL),
-			Genres:    cleanStrings(d.Genres),
-			Countries: cleanStrings(d.Countries),
-			Languages: cleanStrings(d.Languages),
-		}
-		if rating, ok := validRating(d.Rating.Value, d.Rating.Count, d.Rating.Max); ok {
-			detail.Rating, detail.HasRating = rating, true
-		}
-		return detail
+	d, err := c.fetchDetail(ctx, []string{"movie", "tv", "subject"}, id)
+	if err != nil {
+		return nil
 	}
-	return nil
+	kind := d.Type
+	if kind != "movie" && kind != "tv" {
+		kind = "movie"
+	}
+	detail := &Detail{
+		ID:        id,
+		Kind:      kind,
+		Title:     strings.TrimSpace(d.Title),
+		Year:      yearOf(string(d.Year)),
+		Overview:  strings.Join(strings.Fields(d.Intro), " "),
+		Cover:     strings.TrimSpace(d.CoverURL),
+		Genres:    cleanStrings(d.Genres),
+		Countries: cleanStrings(d.Countries),
+		Languages: cleanStrings(d.Languages),
+	}
+	if rating, ok := validRating(d.Rating.Value, d.Rating.Count, d.Rating.Max); ok {
+		detail.Rating, detail.HasRating = rating, true
+	}
+	return detail
 }
 
 // Lookup resolves a film or series by title/year and returns its Douban
@@ -299,8 +297,8 @@ func (c *Client) Lookup(ctx context.Context, q Query) (*Detail, error) {
 	}
 	norm := normalizeTitle(title)
 	for _, cand := range candidates {
-		var d detailResponse
-		if err := c.getJSON(ctx, cand.kind+"/"+cand.id, nil, &d); err != nil {
+		d, err := c.fetchDetail(ctx, []string{cand.kind, "subject"}, cand.id)
+		if err != nil {
 			continue
 		}
 		if normalizeTitle(d.Title) != norm {

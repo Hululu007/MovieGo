@@ -478,10 +478,7 @@ func (a *App) subjectCard(item doubanmeta.Subject, drag *horizontalDrag) {
 		flipped.Set(in)
 		if in {
 			a.loadCardIntro(item.ID, func(ctx context.Context) string {
-				if a.meta == nil {
-					return ""
-				}
-				return a.meta.Intro(ctx, item.ID)
+				return a.metaIntroByTitle(ctx, title, item.Year, "")
 			})
 		}
 	})
