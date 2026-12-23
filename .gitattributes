@@ -1,3 +1,2 @@
 # Exclude the Java bridge and its runtime resources from GitHub language statistics
 bridge/** linguist-vendored
-resources/bridge/** linguist-vendored
