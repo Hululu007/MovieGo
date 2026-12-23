@@ -8,8 +8,6 @@ MovieGo 是一个基于 [MyGO](https://github.com/egoist/mygo) 原生 UI 的 TVB
 
 ![](docs/screenshots/library.png)
 
-![](docs/screenshots/search.png)
-
 ![](docs/screenshots/detail.png)
 
 ![](docs/screenshots/player.png)
